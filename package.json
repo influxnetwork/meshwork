@@ -3,6 +3,8 @@
   "productName": "Meshwork",
   "version": "0.5.22",
   "description": "Network toolkit for on-site work: discover, inventory, map and diagnose networks.",
+  "desktopName": "meshwork.desktop",
+  "homepage": "https://meshwork.influxnetwork.com",
   "license": "GPL-3.0-only",
   "author": "Influx Network LLC",
   "private": true,
