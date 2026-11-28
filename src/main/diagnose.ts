@@ -50,7 +50,11 @@ const HTTPS_BY_NAME = ['https://one.one.one.one/', 'https://dns.google/'];
 
 export function pingFour(ip: string): Promise<PingResult> {
   return new Promise((resolve) => {
-    const args = process.platform === 'win32' ? ['-n', '4', '-w', '1000', ip] : ['-c', '4', '-W', '1000', ip];
+    // Windows and macOS take milliseconds; Linux (iputils) takes whole seconds.
+    const args =
+      process.platform === 'win32'
+        ? ['-n', '4', '-w', '1000', ip]
+        : ['-c', '4', '-W', process.platform === 'linux' ? '1' : '1000', ip];
     const cmd = process.platform === 'darwin' ? '/sbin/ping' : 'ping';
     let out = '';
     const child = spawn(cmd, args, { shell: false, windowsHide: true });
@@ -407,9 +411,14 @@ export async function dnsLookup(name: string, type: DnsRecordType): Promise<DnsL
 function pingUnfragmented(target: string, payload: number): Promise<boolean> {
   return new Promise((resolve) => {
     const win = process.platform === 'win32';
-    const args = win ? ['-n', '1', '-f', '-l', String(payload), '-w', '1000', target] : ['-c', '1', '-D', '-s', String(payload), '-W', '1000', target];
+    const linux = process.platform === 'linux';
+    const args = win
+      ? ['-n', '1', '-f', '-l', String(payload), '-w', '1000', target]
+      : linux
+        ? ['-c', '1', '-M', 'do', '-s', String(payload), '-W', '1', target]
+        : ['-c', '1', '-D', '-s', String(payload), '-W', '1000', target];
     let out = '';
-    const child = spawn(win ? 'ping' : '/sbin/ping', args, { shell: false, windowsHide: true });
+    const child = spawn(process.platform === 'darwin' ? '/sbin/ping' : 'ping', args, { shell: false, windowsHide: true });
     const timer = setTimeout(() => child.kill(), 3000);
     child.stdout.on('data', (d: Buffer) => (out += d.toString()));
     child.on('error', () => resolve(false));
@@ -460,7 +469,9 @@ export function startTrace(id: string, target: string, emit: (e: TraceEvent) => 
     ? ['tracert', ['-d', '-w', '1000', '-h', '30', target]]
     : helper
       ? [helper, ['trace', target, '30', '3', '1']]
-      : ['/usr/sbin/traceroute', ['-n', '-I', '-q', '3', '-w', '1', '-m', '30', target]];
+      : process.platform === 'linux'
+        ? ['traceroute', ['-n', '-q', '3', '-w', '1', '-m', '30', target]]
+        : ['/usr/sbin/traceroute', ['-n', '-I', '-q', '3', '-w', '1', '-m', '30', target]];
   const child = spawn(cmd as string, args as string[], { shell: false, windowsHide: true });
   traces.set(id, child);
   let destination = /^\d+\.\d+\.\d+\.\d+$/.test(target) ? target : undefined;
@@ -500,7 +511,7 @@ export function startTrace(id: string, target: string, emit: (e: TraceEvent) => 
   });
   child.on('error', () => {
     traces.delete(id);
-    emit({ id, kind: 'error', message: `Could not start ${win ? 'tracert' : 'traceroute'}.` });
+    emit({ id, kind: 'error', message: `Could not start ${win ? 'tracert' : 'traceroute'}.${process.platform === 'linux' ? ' Install the traceroute package.' : ''}` });
   });
   child.on('close', (code) => {
     if (buffer) onLine(buffer);

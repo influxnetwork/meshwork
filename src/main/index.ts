@@ -4,6 +4,7 @@ import { Inventory } from './inventory';
 import { appVersion, openAcknowledgements, openLicense, registerIpc } from './ipc';
 import { scheduleVendorDbCheck, vendorDbPath } from './vendors';
 import { startUpdates } from './updates';
+import { integrateAppImage } from './appimage';
 import { VendorDb } from '../scanner/analysis';
 import type { ScannerHost } from './scanner-host';
 
@@ -18,6 +19,8 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 680,
     show: false,
+    // Linux has no application bundle to take the icon from, so the window gets it directly.
+    icon: process.platform === 'linux' ? join(app.isPackaged ? process.resourcesPath : join(import.meta.dirname, '..', '..', 'build'), 'icon.png') : undefined,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     trafficLightPosition: { x: 16, y: 15 },
     titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: '#b4bac4', height: 44 } : undefined,
@@ -130,6 +133,7 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   startUpdates(() => window);
+  window?.once('show', () => void integrateAppImage(() => window));
   scheduleVendorDbCheck(() => {
     // A newer vendor list can name devices that were "Unknown".
     const db = VendorDb.fromFile(vendorDbPath());

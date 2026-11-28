@@ -54,6 +54,23 @@ module.exports = {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'build/icon.png',
   },
+  linux: {
+    target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],
+    category: 'Network',
+    icon: 'build/icons',
+    // Names the window class and the .desktop entry's StartupWMClass so the launcher shows the icon.
+    syncDesktopName: true,
+    extraResources: [
+      { from: 'resources/data', to: 'data' },
+      { from: 'resources/licenses', to: 'licenses' },
+      { from: 'build/icon.png', to: 'icon.png' },
+    ],
+    maintainer: 'Meshwork',
+    artifactName: '${productName}-${version}-${arch}.${ext}',
+    // ping and traceroute are run as system commands; the keyring protects stored SNMP communities.
+    desktop: { entry: { Name: 'Meshwork', Comment: 'Network toolkit for on-site work' } },
+  },
+  deb: { depends: ['iputils-ping', 'traceroute', 'iproute2', 'gnome-keyring | kwalletmanager'] },
   nsis: {
     oneClick: false,
     perMachine: false,

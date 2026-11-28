@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { DiscoveredHost } from '@shared/types';
 import { countAddresses, describeTargets, expandRanges, intToIp, ipToInt, parseTargets, parseToken } from '../src/scanner/targets';
 import { parsePortList, serviceName, TOP_PORTS } from '../src/scanner/ports';
-import { tcpProbe, buildNbstatQuery, normalizeMac, parseArp, parseNbstat, parseNbstatReply, parsePingOutput, parsePingSeries, parseNdp, parseNetshNeighbors6, ipv6Scope, addressesByMac } from '../src/scanner/probes';
+import { tcpProbe, buildNbstatQuery, normalizeMac, parseArp, parseNbstat, parseNbstatReply, parsePingOutput, parsePingSeries, parseNdp, parseNetshNeighbors6, parseProcArp, parseIpNeigh6, ipv6Scope, addressesByMac } from '../src/scanner/probes';
 import { classify, evaluateRisks, VendorDb } from '../src/scanner/analysis';
 import { countPortChecks, identifyInterfaces, macGaps, MIN_PORT_WAIT_MS, networkIdentity, parseDefaultGateways, PortWait, portChecks, silentAddresses, subnetOf, subnetsInTable } from '../src/scanner/engine';
 import { compareVersions, parseCsv, parseIeeeCsv } from '../src/main/vendor-format';
@@ -836,5 +836,33 @@ describe('identify interfaces', () => {
   it('skips the network-wide queries for a remote network or when only this computer answered', () => {
     expect(identifyInterfaces([lan], [live('192.168.50.10')])).toEqual([]);
     expect(identifyInterfaces([lan], [live('10.0.0.91')])).toEqual([]);
+  });
+});
+
+describe('Linux parsers', () => {
+  it('reads /proc/net/arp and skips incomplete entries', () => {
+    const text = [
+      'IP address       HW type     Flags       HW address            Mask     Device',
+      '192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:01     *        eth0',
+      '192.168.1.9      0x1         0x0         00:00:00:00:00:00     *        eth0',
+    ].join('\n');
+    expect([...parseProcArp(text)]).toEqual([['192.168.1.1', 'aa:bb:cc:dd:ee:01']]);
+  });
+  it('reads ip -6 neigh', () => {
+    const out = 'fe80::1 dev eth0 lladdr aa:bb:cc:dd:ee:01 router REACHABLE\nfe80::2 dev eth0  FAILED\n';
+    expect(parseIpNeigh6(out)).toEqual([{ address: 'fe80::1', mac: 'aa:bb:cc:dd:ee:01', iface: 'eth0' }]);
+  });
+  it('reads default gateways from ip route', () => {
+    const out = 'default via 192.168.1.1 dev eth0 proto dhcp metric 100\ndefault via 10.0.0.1 dev wlan0 metric 600\n';
+    expect(parseDefaultGateways(out, 'linux')).toEqual(['192.168.1.1', '10.0.0.1']);
+  });
+});
+
+describe('AppImage launcher entry', () => {
+  it('quotes the AppImage path in Exec', async () => {
+    const { execQuote, desktopEntry } = await import('../src/main/appimage');
+    expect(execQuote('/home/a b/$x/Meshwork.AppImage')).toBe('"/home/a b/\\$x/Meshwork.AppImage"');
+    expect(desktopEntry('/opt/M.AppImage')).toContain('Exec="/opt/M.AppImage" %U');
+    expect(desktopEntry('/opt/M.AppImage')).toContain('StartupWMClass=meshwork');
   });
 });

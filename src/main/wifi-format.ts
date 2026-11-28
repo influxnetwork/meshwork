@@ -1,6 +1,6 @@
 /**
- * Pure helpers for Wi-Fi data: normalising the macOS helper's JSON and parsing `netsh wlan`
- * output on Windows. Windows labels are localised, so values are recognised by their shape
+ * Pure helpers for Wi-Fi data: normalising the macOS helper's JSON, parsing `netsh wlan`
+ * output on Windows and `nmcli` output on Linux (NetworkManager). Windows labels are localised, so values are recognised by their shape
  * (percentages, "802.11…", "GHz", MAC addresses) rather than by label text.
  */
 import type { WifiBand, WifiChannel, WifiConnection, WifiLocation, WifiNetwork } from '@shared/types';
@@ -256,4 +256,82 @@ export function parseNetshInterface(out: string): WifiConnection | undefined {
 /** Windows 11 refuses WLAN details without Location access and says so in the command output. */
 export function netshNeedsLocation(out: string): boolean {
   return /location permission|ms-settings:privacy-location/i.test(out);
+}
+
+// ---------------------------------------------------------------- Linux nmcli
+
+/** Splits one `nmcli -t` line on unescaped colons; "\\:" and "\\\\" are literal characters. */
+export function splitNmcliLine(line: string): string[] {
+  const fields: string[] = [];
+  let cur = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i] as string;
+    if (c === '\\' && i + 1 < line.length) cur += line[++i];
+    else if (c === ':') {
+      fields.push(cur);
+      cur = '';
+    } else cur += c;
+  }
+  fields.push(cur);
+  return fields;
+}
+
+/** Field order requested from `nmcli -t -f`; BANDWIDTH exists only in newer NetworkManager. */
+export const NMCLI_FIELDS = 'IN-USE,SSID,BSSID,CHAN,FREQ,RATE,SIGNAL,SECURITY,BANDWIDTH';
+export const NMCLI_FIELDS_LEGACY = 'IN-USE,SSID,BSSID,CHAN,FREQ,RATE,SIGNAL,SECURITY';
+
+function nmcliSecurity(value: string): string[] {
+  const v = value.trim();
+  if (!v || v === '--') return ['Open'];
+  const out: string[] = [];
+  const enterprise = /802\.1X/i.test(v);
+  if (/WPA3|SAE/i.test(v)) out.push(enterprise ? 'WPA3 Enterprise' : 'WPA3');
+  if (/WPA2/i.test(v)) out.push(enterprise ? 'WPA2 Enterprise' : 'WPA2');
+  else if (/(^|\s)WPA1?(\s|$)/i.test(v)) out.push('WPA');
+  if (/OWE/i.test(v)) out.push('OWE');
+  if (/WEP/i.test(v)) out.push('WEP');
+  return out.length ? out : [v];
+}
+
+/**
+ * Parses `nmcli -t -f IN-USE,SSID,BSSID,CHAN,FREQ,RATE,SIGNAL,SECURITY[,BANDWIDTH] dev wifi list`.
+ * The row marked "*" is the joined access point. NetworkManager reports signal as a percentage
+ * (dBm = percent / 2 - 100) and does not say which 802.11 modes an access point supports.
+ */
+export function parseNmcliList(out: string, iface = 'wifi'): { networks: WifiNetwork[]; connection?: WifiConnection } {
+  const networks: WifiNetwork[] = [];
+  let connection: WifiConnection | undefined;
+  for (const line of out.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [inUse, ssid, bssid, chan, freq, rate, signal, security, bandwidth] = splitNmcliLine(line);
+    const number = Number.parseInt(chan ?? '', 10);
+    const pct = Number.parseInt(signal ?? '', 10);
+    if (!Number.isFinite(number) || !Number.isFinite(pct)) continue;
+    const mhz = Number.parseInt(freq ?? '', 10);
+    const band: WifiBand = mhz >= 5925 ? '6' : mhz >= 4900 ? '5' : mhz > 0 ? '2.4' : bandOfChannel(number);
+    const width = Number.parseInt(bandwidth ?? '', 10);
+    const channel: WifiChannel = { number, band, width: Number.isFinite(width) && width > 0 ? width : undefined };
+    const net: WifiNetwork = {
+      ssid: ssid || undefined,
+      bssid: normalizeBssid(bssid),
+      rssi: percentToDbm(pct),
+      channel,
+      security: nmcliSecurity(security ?? ''),
+      phy: [],
+    };
+    networks.push(net);
+    if ((inUse ?? '').trim() === '*') {
+      const mbps = Number.parseFloat(rate ?? '');
+      connection = {
+        interface: iface,
+        ssid: net.ssid,
+        bssid: net.bssid,
+        rssi: net.rssi,
+        channel,
+        txRateMbps: Number.isFinite(mbps) && mbps > 0 ? mbps : undefined,
+        security: net.security[0],
+      };
+    }
+  }
+  return { networks, connection };
 }

@@ -51,11 +51,15 @@ async function forEachLimited<T>(items: T[], limit: number, signal: AbortSignal,
   await Promise.all(runners);
 }
 
-/** Extracts default gateways from `route print -4 0.0.0.0` (Windows) or `route -n get default` (macOS). */
+/** Extracts default gateways from `route print -4 0.0.0.0` (Windows), `ip -4 route show default` (Linux) or `route -n get default` (macOS). */
 export function parseDefaultGateways(out: string, platform: NodeJS.Platform): string[] {
   if (platform === 'win32') {
     const gateways = [...out.matchAll(/^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)\s/gm)].map((m) => m[1] as string);
     return [...new Set(gateways)];
+  }
+  if (platform === 'linux') {
+    // `ip -4 route show default`: "default via 192.168.1.1 dev eth0 ..."; several lines with several routes.
+    return [...new Set([...out.matchAll(/^default\s+via\s+(\d+\.\d+\.\d+\.\d+)/gm)].map((m) => m[1] as string))];
   }
   const m = /gateway:\s*(\d+\.\d+\.\d+\.\d+)/.exec(out);
   return m?.[1] ? [m[1]] : [];
@@ -65,7 +69,11 @@ export function defaultGateways(): Promise<string[]> {
   return new Promise((resolve) => {
     let out = '';
     const [cmd, args] =
-      process.platform === 'win32' ? ['route', ['print', '-4', '0.0.0.0']] : ['/sbin/route', ['-n', 'get', 'default']];
+      process.platform === 'win32'
+        ? ['route', ['print', '-4', '0.0.0.0']]
+        : process.platform === 'linux'
+          ? ['ip', ['-4', 'route', 'show', 'default']]
+          : ['/sbin/route', ['-n', 'get', 'default']];
     const child = spawn(cmd as string, args as string[], { shell: false, windowsHide: true });
     const timer = setTimeout(() => child.kill(), 2000);
     child.stdout.on('data', (d: Buffer) => (out += d.toString()));

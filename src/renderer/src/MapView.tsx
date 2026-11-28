@@ -2172,6 +2172,7 @@ function nodeNote(n: MapNode): string {
 function protectionNote(platform?: string): string {
   if (platform === 'darwin') return 'The community is stored encrypted with your Mac’s Keychain.';
   if (platform === 'win32') return 'The community is stored encrypted with Windows data protection, tied to your user account.';
+  if (platform === 'linux') return 'The community is stored encrypted with your desktop keyring (GNOME Keyring or KWallet).';
   return 'The community is stored encrypted with your system’s keyring.';
 }
 

@@ -1,6 +1,7 @@
 import type { Ipv6Address, Ipv6Scope } from '@shared/types';
 import { Socket } from 'node:net';
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promises as dnsPromises } from 'node:dns';
 import { createSocket } from 'node:dgram';
 import { randomInt } from 'node:crypto';
@@ -150,9 +151,30 @@ export async function readArpTable(): Promise<Map<string, string>> {
     return new Map();
   }
   if (inApp !== undefined) return parseArp(inApp);
+  if (process.platform === 'linux') {
+    // /proc needs no extra package; net-tools (arp) is often not installed.
+    try {
+      return parseProcArp(await readFile('/proc/net/arp', 'utf8'));
+    } catch {
+      return new Map();
+    }
+  }
   const { out } =
     process.platform === 'win32' ? await run('arp', ['-a'], 5000) : await run('/usr/sbin/arp', ['-an'], 5000);
   return parseArp(out);
+}
+
+/** Parses Linux `/proc/net/arp`: address, hardware type, flags, hardware address, mask, device. */
+export function parseProcArp(text: string): Map<string, string> {
+  const table = new Map<string, string>();
+  for (const line of text.split('\n').slice(1)) {
+    const f = line.trim().split(/\s+/);
+    // Flags 0x0 is an incomplete entry: the address never answered.
+    if (f.length < 6 || f[2] === '0x0' || !/^\d+\.\d+\.\d+\.\d+$/.test(f[0] as string)) continue;
+    const mac = normalizeMac(f[3] as string);
+    if (mac) table.set(f[0] as string, mac);
+  }
+  return table;
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
@@ -378,7 +400,23 @@ export function parseNetshNeighbors6(out: string): Neighbor6[] {
   return entries;
 }
 
+/** Parses Linux `ip -6 neigh show`: "fe80::1 dev eth0 lladdr aa:bb:cc:dd:ee:ff router REACHABLE". */
+export function parseIpNeigh6(out: string): Neighbor6[] {
+  const entries: Neighbor6[] = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = /^([0-9a-f:]+)\s+dev\s+(\S+)\s+lladdr\s+([0-9a-f:]{11,17})\b/i.exec(line.trim());
+    if (!m) continue;
+    const n = neighbor(m[1] as string, m[3] as string, m[2]);
+    if (n) entries.push(n);
+  }
+  return entries;
+}
+
 export async function readNeighbors6(): Promise<Neighbor6[]> {
+  if (process.platform === 'linux') {
+    const { out } = await run('ip', ['-6', 'neigh', 'show'], 5000);
+    return parseIpNeigh6(out);
+  }
   if (process.platform === 'win32') {
     const { out } = await run('netsh', ['interface', 'ipv6', 'show', 'neighbors'], 6000);
     return parseNetshNeighbors6(out);
@@ -396,6 +434,10 @@ export async function multicastPing6(iface: string, scopeId?: number): Promise<v
   if (process.platform === 'win32') {
     if (scopeId === undefined) return;
     await run('ping', ['-6', '-n', '2', '-w', '1000', `ff02::1%${scopeId}`], 5000);
+    return;
+  }
+  if (process.platform === 'linux') {
+    await run('ping', ['-6', '-c', '2', '-i', '0.5', '-I', iface, 'ff02::1'], 4000);
     return;
   }
   await run('/sbin/ping6', ['-c', '2', '-i', '0.5', `ff02::1%${iface}`], 4000);

@@ -1,7 +1,7 @@
 /**
  * Wi-Fi survey: the current connection and nearby access points. On macOS a bundled helper
  * reads CoreWLAN (and asks for Location access, which macOS requires for network names); on
- * Windows the built-in `netsh wlan` commands are parsed.
+ * Windows the built-in `netsh wlan` commands are parsed; on Linux NetworkManager's `nmcli` is.
  */
 import { app, shell } from 'electron';
 import { execFile } from 'node:child_process';
@@ -12,7 +12,16 @@ import type { WifiLocation, WifiReport } from '@shared/types';
 import { VendorDb } from '../scanner/analysis';
 import { vendorDbPath } from './vendors';
 import { isAppStoreBuild } from '../scanner/sandbox-net';
-import { fromHelper, netshNeedsLocation, parseNetshInterface, parseNetshNetworks, type HelperReport } from './wifi-format';
+import {
+  fromHelper,
+  netshNeedsLocation,
+  NMCLI_FIELDS,
+  NMCLI_FIELDS_LEGACY,
+  parseNetshInterface,
+  parseNetshNetworks,
+  parseNmcliList,
+  type HelperReport,
+} from './wifi-format';
 
 /** The background helper app bundle (macOS). */
 function helperBundle(): string {
@@ -92,19 +101,45 @@ async function scanWindows(): Promise<WifiReport> {
   };
 }
 
+async function scanLinux(): Promise<WifiReport> {
+  const base = { platform: 'linux', scannedAt: new Date().toISOString(), location: 'not-required' as WifiLocation, networks: [] };
+  let devices: string;
+  try {
+    devices = await run('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE', 'dev'], 8_000);
+  } catch {
+    return { ...base, poweredOn: false, error: 'Wi-Fi survey needs NetworkManager (the nmcli command), which was not found.' };
+  }
+  const wifi = devices
+    .split('\n')
+    .map((l) => l.split(':'))
+    .find((f) => f[1] === 'wifi');
+  if (!wifi?.[0]) return { ...base, poweredOn: false, error: 'No Wi-Fi adapter was found.' };
+  const iface = wifi[0];
+  const radio = (await run('nmcli', ['radio', 'wifi'], 5_000).catch(() => 'enabled')).trim();
+  if (radio === 'disabled') return { ...base, poweredOn: false };
+  const list = (fields: string) =>
+    run('nmcli', ['-t', '-f', fields, 'dev', 'wifi', 'list', 'ifname', iface, '--rescan', 'yes'], 30_000);
+  // Older NetworkManager has no BANDWIDTH column and rejects the whole command.
+  const out = await list(NMCLI_FIELDS).catch(() => list(NMCLI_FIELDS_LEGACY)).catch(() => '');
+  const { networks, connection } = parseNmcliList(out, iface);
+  return { ...base, poweredOn: true, connection, networks };
+}
+
 export async function wifiScan(): Promise<WifiReport> {
   const report: WifiReport =
     process.platform === 'darwin'
       ? await scanMac()
       : process.platform === 'win32'
         ? await scanWindows()
-        : {
+        : process.platform === 'linux'
+          ? await scanLinux()
+          : {
             platform: process.platform,
             scannedAt: new Date().toISOString(),
             location: 'not-required',
             poweredOn: false,
             networks: [],
-            error: 'Wi-Fi survey is available on macOS and Windows.',
+            error: 'Wi-Fi survey is available on macOS, Windows and Linux.',
           };
   if (report.connection) report.connection.vendor = vendorOf(report.connection.bssid);
   for (const n of report.networks) n.vendor = vendorOf(n.bssid);

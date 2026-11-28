@@ -5,13 +5,13 @@
 <h1 align="center">Meshwork</h1>
 
 <p align="center">
-  A desktop network toolkit for macOS and Windows, built for on-site work.<br>
+  A desktop network toolkit for macOS, Windows and Linux, built for on-site work.<br>
   Scan a network, keep its inventory, see how it is wired, find what is wrong and hand over a report.
 </p>
 
 <p align="center">
   <img alt="Version" src="https://img.shields.io/badge/version-0.5.22-6366f1">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-334155">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-334155">
   <img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-16a34a">
   <img alt="Status" src="https://img.shields.io/badge/status-pre--1.0-f59e0b">
 </p>
@@ -162,8 +162,9 @@ The map is drawn automatically from scans and from switches and routers read ove
 ### WiFi
 
 - Your connection at a glance: signal, quality, channel and width, band, transmit rate, Wi-Fi
-  standard, BSSID and access point vendor. Noise and SNR are shown on macOS. On Windows, the
-  signal is estimated from the percentage the system reports.
+  standard, BSSID and access point vendor. Noise and SNR are shown on macOS. On Windows and
+  Linux, the signal is estimated from the percentage the system reports. On Linux the survey
+  reads NetworkManager (`nmcli`); it does not report 802.11 modes or Wi-Fi standard.
 - Every access point in range in a sortable list, with security (open and WEP flagged), 802.11
   modes, notes per access point, and filters by band and security.
 - Channel graph, signal history and a channel advisor that weighs channel use by signal strength
@@ -178,13 +179,16 @@ The map is drawn automatically from scans and from switches and routers read ove
 ### Device actions and platform
 
 - SSH, remote desktop, open web page and ping from any device. On Windows, SSH opens in Windows
-  Terminal (or the command prompt) and remote desktop in the built-in client.
+  Terminal (or the command prompt) and remote desktop in the built-in client. On Linux, SSH and
+  remote desktop are handed to the desktop's `ssh://` and `rdp://` handlers, so they work only
+  if you have an application registered for them.
 - Native menus and shortcuts: ⌘/Ctrl+1 to 5 for the modules, ⌘/Ctrl+N for a new scan, ⌘/Ctrl+E
   to export devices, ⌘/Ctrl+Shift+L to switch theme. Light and dark themes follow the system by
   default.
 - Automatic updates for the direct downloads, with release notes after each update.
 - macOS builds are signed with a Developer ID and notarised. Windows installers are not
-  code-signed yet; signing is in progress. A Mac App Store edition is in review.
+  code-signed yet; signing is in progress. A Mac App Store edition is in review. Linux builds
+  are an AppImage and a `.deb`, unsigned.
 
 Only scan networks you own or are authorised to assess. Meshwork asks you to confirm this before
 the first scan.
@@ -238,13 +242,18 @@ DNS servers. The website link in **About** opens in your browser only when you c
 
 ## Requirements
 
-- macOS 13 or later (Apple silicon or Intel), or Windows 10/11 (x64).
+- macOS 13 or later (Apple silicon or Intel), Windows 10/11 (x64), or Linux (x64).
 - **macOS:** accept the Local Network prompt on the first scan (or enable it in *System Settings
   → Privacy & Security → Local Network*). Wi-Fi names need Location access, which is used for
   nothing else. On macOS 27 and later, reading MAC addresses from the ARP table needs Apple's
   network topology entitlement, which release builds carry. Builds without it get MAC addresses
   only from devices that report them over NetBIOS.
 - **Windows:** uses the built-in Remote Desktop client and OpenSSH.
+- **Linux:** needs the `ping` (iputils), `traceroute` and `ip` (iproute2) commands, which the
+  `.deb` pulls in. Wi-Fi needs NetworkManager. Saving an SNMP community needs a running keyring
+  (GNOME Keyring or KWallet); without one Meshwork refuses to store it rather than keep it as
+  plain text. Scanning works as a normal user; the DHCP check falls back to relay mode because
+  port 68 needs root.
 
 ## Download and install
 
@@ -256,6 +265,8 @@ Ready-to-install builds are published at **[meshwork.influxnetwork.com](https://
 - **Windows** (10 or 11, x64): download and run the `-setup-x64.exe` installer. Until the
   installers are code-signed, Windows SmartScreen asks for confirmation on first run: choose
   **More info → Run anyway**.
+- **Linux** (x64): run the `.AppImage` (`chmod +x` it first), or install the `.deb` with
+  `sudo apt install ./Meshwork-<version>-amd64.deb`. Linux builds do not update themselves yet.
 
 Installed copies update themselves (see *Privacy* for what that sends). You can also build
 Meshwork yourself from this repository, as described below.
@@ -264,15 +275,12 @@ Meshwork yourself from this repository, as described below.
 
 ### 1. Prerequisites
 
-| | macOS | Windows |
-| --- | --- | --- |
-| Node.js | 24 or later | 24 or later |
-| pnpm | 10 or later (`corepack enable pnpm`, or `npm install -g pnpm`) | same |
-| Git | any recent version | any recent version |
-| Native tools | Xcode Command Line Tools (`xcode-select --install`), for the Wi-Fi helper | none |
-
-Linux is not supported yet: Wi-Fi, the system tools Meshwork calls and packaging are written for
-macOS and Windows.
+| | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Node.js | 24 or later | 24 or later | 24 or later |
+| pnpm | 10 or later (`corepack enable pnpm`, or `npm install -g pnpm`) | same | same |
+| Git | any recent version | any recent version | any recent version |
+| Native tools | Xcode Command Line Tools (`xcode-select --install`), for the Wi-Fi helper | none | none; `ping`, `traceroute` and `ip` at run time |
 
 ### 2. Get the code and install dependencies
 
@@ -290,7 +298,7 @@ pnpm dev            # starts the app with hot reload
 ```
 
 `pnpm dev` opens the app with the UI reloading on every change. Without `pnpm build:native`,
-the WiFi module is unavailable on macOS; on Windows it uses `netsh` and needs no helper. A
+the WiFi module is unavailable on macOS; on Windows it uses `netsh` and on Linux `nmcli`, and neither needs a helper. A
 development build is not signed, so on macOS 27 and later it reads fewer MAC addresses (see
 *Requirements*).
 
@@ -311,6 +319,7 @@ HTTPS tests. macOS includes it; on Windows, run the tests from Git Bash or insta
 ```bash
 pnpm dist:mac       # macOS .dmg and .zip (arm64 and x64) in release/<version>/
 pnpm dist:win       # Windows NSIS installer in release/<version>/
+pnpm dist:linux     # Linux AppImage and .deb (x64) in release/<version>/
 pnpm dist:mas       # Mac App Store package (needs the App Store signing setup)
 pnpm data:oui       # optional: rebuild the bundled MAC vendor database from the IEEE lists
 ```
