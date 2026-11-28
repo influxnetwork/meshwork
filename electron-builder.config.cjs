@@ -54,6 +54,16 @@ module.exports = {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'build/icon.png',
   },
+  linux: {
+    target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],
+    category: 'Network',
+    icon: 'build/icon.png',
+    maintainer: 'Meshwork',
+    artifactName: '${productName}-${version}-${arch}.${ext}',
+    // ping and traceroute are run as system commands; the keyring protects stored SNMP communities.
+    desktop: { entry: { Name: 'Meshwork', Comment: 'Network toolkit for on-site work' } },
+  },
+  deb: { depends: ['iputils-ping', 'traceroute', 'iproute2', 'gnome-keyring | kwalletmanager'] },
   nsis: {
     oneClick: false,
     perMachine: false,

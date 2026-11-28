@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseNmcliList, splitNmcliLine } from '../src/main/wifi-format';
 import type { WifiNetwork } from '@shared/types';
 import { ago, formatSignal, matchesSecurity, mergeScan, modeLabel, readOptions, signalPercent, DEFAULT_WIFI_OPTIONS } from '../src/renderer/src/wifi-model';
 
@@ -85,5 +86,31 @@ describe('wifi display', () => {
     expect(ago(0, 5000)).toBe('now');
     expect(ago(0, 40_000)).toBe('40 s ago');
     expect(ago(0, 3 * MIN + 5000)).toBe('3 min ago');
+  });
+});
+
+describe('nmcli parsing (Linux)', () => {
+  const out = [
+    '*:Office:AA\\:BB\\:CC\\:DD\\:EE\\:01:36:5180 MHz:866 Mbit/s:82:WPA2 WPA3:80 MHz',
+    ' :Guest\\:Open:AA\\:BB\\:CC\\:DD\\:EE\\:02:6:2437 MHz:130 Mbit/s:40::20 MHz',
+    ' ::AA\\:BB\\:CC\\:DD\\:EE\\:03:5:2432 MHz:54 Mbit/s:30:WPA2 802.1X:20 MHz',
+    ' :Six:AA\\:BB\\:CC\\:DD\\:EE\\:04:21:5975 MHz:1201 Mbit/s:60:WPA3:160 MHz',
+  ].join('\n');
+  it('splits escaped colons', () => {
+    expect(splitNmcliLine('a\\:b:c\\\\d:')).toEqual(['a:b', 'c\\d', '']);
+  });
+  it('reads access points and the joined one', () => {
+    const { networks, connection } = parseNmcliList(out, 'wlp2s0');
+    expect(networks).toHaveLength(4);
+    expect(networks[0]).toMatchObject({ ssid: 'Office', bssid: 'aa:bb:cc:dd:ee:01', rssi: -59, security: ['WPA3', 'WPA2'], channel: { number: 36, band: '5', width: 80 } });
+    expect(networks[1]).toMatchObject({ ssid: 'Guest:Open', security: ['Open'], channel: { number: 6, band: '2.4' } });
+    expect(networks[2]?.ssid).toBeUndefined();
+    expect(networks[2]?.security).toEqual(['WPA2 Enterprise']);
+    expect(networks[3]?.channel).toMatchObject({ band: '6', width: 160 });
+    expect(connection).toMatchObject({ interface: 'wlp2s0', ssid: 'Office', txRateMbps: 866, rssi: -59 });
+  });
+  it('copes with the legacy column set', () => {
+    const { networks } = parseNmcliList('*:Lab:AA\\:BB\\:CC\\:DD\\:EE\\:05:1:2412 MHz:270 Mbit/s:100:WPA2', 'wlan0');
+    expect(networks[0]?.channel).toEqual({ number: 1, band: '2.4', width: undefined });
   });
 });

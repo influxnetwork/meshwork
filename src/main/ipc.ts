@@ -233,7 +233,15 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined, inventor
     if (!secret || secret.length > 64 || !/^[\x21-\x7e]+$/.test(secret)) {
       throw new Error('The community must be 1 to 64 visible characters without spaces.');
     }
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('The system key store is not available to protect the community.');
+    // On Linux Electron falls back to a plain-text "backend" when no keyring (libsecret, kwallet) is running.
+    const backend = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined;
+    if (!safeStorage.isEncryptionAvailable() || backend === 'basic_text' || backend === 'unknown') {
+      throw new Error(
+        process.platform === 'linux'
+          ? 'No system keyring is running (GNOME Keyring or KWallet), so the community cannot be stored safely.'
+          : 'The system key store is not available to protect the community.',
+      );
+    }
     inventory.setSnmpSecret(id, 'v2c', safeStorage.encryptString(secret).toString('base64'));
     return snmpSettings(id);
   });
