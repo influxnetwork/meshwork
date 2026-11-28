@@ -857,3 +857,12 @@ describe('Linux parsers', () => {
     expect(parseDefaultGateways(out, 'linux')).toEqual(['192.168.1.1', '10.0.0.1']);
   });
 });
+
+describe('AppImage launcher entry', () => {
+  it('quotes the AppImage path in Exec', async () => {
+    const { execQuote, desktopEntry } = await import('../src/main/appimage');
+    expect(execQuote('/home/a b/$x/Meshwork.AppImage')).toBe('"/home/a b/\\$x/Meshwork.AppImage"');
+    expect(desktopEntry('/opt/M.AppImage')).toContain('Exec="/opt/M.AppImage" %U');
+    expect(desktopEntry('/opt/M.AppImage')).toContain('StartupWMClass=meshwork');
+  });
+});

@@ -4,6 +4,7 @@ import { Inventory } from './inventory';
 import { appVersion, openAcknowledgements, openLicense, registerIpc } from './ipc';
 import { scheduleVendorDbCheck, vendorDbPath } from './vendors';
 import { startUpdates } from './updates';
+import { integrateAppImage } from './appimage';
 import { VendorDb } from '../scanner/analysis';
 import type { ScannerHost } from './scanner-host';
 
@@ -132,6 +133,7 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   startUpdates(() => window);
+  window?.once('show', () => void integrateAppImage(() => window));
   scheduleVendorDbCheck(() => {
     // A newer vendor list can name devices that were "Unknown".
     const db = VendorDb.fromFile(vendorDbPath());
