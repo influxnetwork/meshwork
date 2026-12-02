@@ -38,15 +38,11 @@ export interface DeviceDetailsInput {
 const NAME_SOURCE: Record<NameSource, string> = { dns: 'DNS', mdns: 'mDNS', netbios: 'NetBIOS' };
 const ALIVE: Record<LivenessSource, string> = { tcp: 'TCP', icmp: 'ping', arp: 'ARP' };
 
-/**
- * Plain-text summary of a device for the clipboard: identity, how it was found, what it reports
- * about itself and where it is plugged in. Lines with nothing to say are left out.
- */
-export function deviceDetailsText(d: DeviceDetailsInput): string {
-  const lines: string[] = [];
-  const row = (label: string, value: string | number | undefined) => {
-    if (value !== undefined && value !== '') lines.push(`${label}: ${value}`);
-  };
+/** Adds a line to the summary, unless it has nothing to say. */
+type Row = (label: string, value: string | number | undefined) => void;
+
+/** What the device is: its name, addresses, vendor, type, system and names. */
+function identityRows(d: DeviceDetailsInput, row: Row): void {
   row('Device', d.name);
   row('IP address', d.ip);
   row('MAC address', d.mac);
@@ -61,6 +57,10 @@ export function deviceDetailsText(d: DeviceDetailsInput): string {
   row('OS', d.os && (d.osConfidence ? `${d.os} (${Math.round(d.osConfidence * 100)}% confidence)` : d.os));
   row('Hostname', d.hostname);
   row('Names', d.names?.map((n) => `${n.name} (${NAME_SOURCE[n.source]})`).join(', '));
+}
+
+/** How the scan found it: what answered, how fast, and its open ports. */
+function foundRows(d: DeviceDetailsInput, row: Row): void {
   const answered = d.aliveVia?.map((v) => ALIVE[v]).join(', ');
   if (answered) {
     const extra = [d.rttMs !== undefined ? `${d.rttMs} ms` : '', d.ttl !== undefined ? `TTL ${d.ttl}` : ''].filter(Boolean);
@@ -68,31 +68,51 @@ export function deviceDetailsText(d: DeviceDetailsInput): string {
   }
   if (d.ports)
     row('Open ports', d.ports.length ? d.ports.map((p) => (p.service ? `${p.port}/${p.service}` : String(p.port))).join(', ') : 'none found');
-  if (d.gear) {
-    const { model, firmware } = parseDeviceModel(d.gear.description);
-    const via = d.gear.source.toUpperCase();
-    row(`Name over ${via}`, d.gear.name);
-    row('Model', model);
-    row('Firmware', firmware);
-    row(`Description over ${via}`, d.gear.description?.replace(/\s+/g, ' ').trim());
-  }
-  if (d.connection) {
-    const c = d.connection;
-    row('Connected to', c.switchName && c.switchPort ? `${c.switchName} port ${c.switchPort}` : undefined);
-    row('VLAN', c.vlan);
-    row('PoE', c.poeWatts !== undefined ? `${c.poeWatts} W` : undefined);
-    row('Path', `${c.path}${c.confirmed ? '' : ' (assumed)'}`);
-  }
-  const o = d.observed;
-  if (o) {
-    row('Announces', o.services?.join(', '));
-    const upnp = [o['upnp.deviceType']?.[0], o['upnp.manufacturer']?.[0], o['upnp.model']?.[0]].filter(Boolean).join(' · ');
-    row('UPnP', upnp);
-    row('ONVIF', o.onvif?.join(', '));
-    row('Web page', [...(o['http.title'] ?? []), ...(o['http.server'] ?? [])].join(' · '));
-    row('Certificate', o['tls.subject']?.join('; '));
-    row('SSH', o.ssh?.join('; '));
-  }
+}
+
+/** What the device reports over SNMP or announces over LLDP or CDP. */
+function gearRows(gear: NonNullable<DeviceDetailsInput['gear']>, row: Row): void {
+  const { model, firmware } = parseDeviceModel(gear.description);
+  const via = gear.source.toUpperCase();
+  row(`Name over ${via}`, gear.name);
+  row('Model', model);
+  row('Firmware', firmware);
+  row(`Description over ${via}`, gear.description?.replace(/\s+/g, ' ').trim());
+}
+
+/** Where it is plugged in. */
+function connectionRows(c: NonNullable<DeviceDetailsInput['connection']>, row: Row): void {
+  row('Connected to', c.switchName && c.switchPort ? `${c.switchName} port ${c.switchPort}` : undefined);
+  row('VLAN', c.vlan);
+  row('PoE', c.poeWatts !== undefined ? `${c.poeWatts} W` : undefined);
+  row('Path', `${c.path}${c.confirmed ? '' : ' (assumed)'}`);
+}
+
+/** What the identify phase observed of it. */
+function observedRows(o: Observed, row: Row): void {
+  row('Announces', o.services?.join(', '));
+  const upnp = [o['upnp.deviceType']?.[0], o['upnp.manufacturer']?.[0], o['upnp.model']?.[0]].filter(Boolean).join(' · ');
+  row('UPnP', upnp);
+  row('ONVIF', o.onvif?.join(', '));
+  row('Web page', [...(o['http.title'] ?? []), ...(o['http.server'] ?? [])].join(' · '));
+  row('Certificate', o['tls.subject']?.join('; '));
+  row('SSH', o.ssh?.join('; '));
+}
+
+/**
+ * Plain-text summary of a device for the clipboard: identity, how it was found, what it reports
+ * about itself and where it is plugged in. Lines with nothing to say are left out.
+ */
+export function deviceDetailsText(d: DeviceDetailsInput): string {
+  const lines: string[] = [];
+  const row: Row = (label, value) => {
+    if (value !== undefined && value !== '') lines.push(`${label}: ${value}`);
+  };
+  identityRows(d, row);
+  foundRows(d, row);
+  if (d.gear) gearRows(d.gear, row);
+  if (d.connection) connectionRows(d.connection, row);
+  if (d.observed) observedRows(d.observed, row);
   if (d.evidence?.length) {
     lines.push('Why this type:');
     for (const e of d.evidence) lines.push(`- ${e}`);

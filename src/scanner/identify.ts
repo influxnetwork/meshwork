@@ -42,26 +42,36 @@ export const asciiLower = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCa
 export function elementText(doc: string, name: string, lower = asciiLower(doc)): string | undefined {
   const n = name.toLowerCase();
   for (let i = lower.indexOf(n); i >= 0; i = lower.indexOf(n, i + n.length)) {
-    const after = lower[i + n.length];
-    if (after !== '>' && after !== '/' && !/\s/.test(after ?? '')) continue;
-    let lt = i - 1;
-    if (lower[lt] === ':') {
-      lt--;
-      const stop = Math.max(0, lt - 32);
-      while (lt > stop && NAME_CHAR.test(lower[lt] as string)) lt--;
-    }
-    if (lower[lt] !== '<') continue;
+    if (!opensTag(lower, i, n)) continue;
     const gt = lower.indexOf('>', i);
     if (gt < 0) return undefined;
     if (lower[gt - 1] === '/') return '';
-    for (let c = lower.indexOf('</', gt); c >= 0; c = lower.indexOf('</', c + 2)) {
-      let k = c + 2;
-      // A namespace prefix is short: look for its colon only in the next few characters.
-      const colon = lower.slice(k, k + 33).indexOf(':') + k;
-      if (colon > k && lower.slice(k, colon).split('').every((ch) => NAME_CHAR.test(ch))) k = colon + 1;
-      if (lower.startsWith(n, k) && (lower[k + n.length] === '>' || /\s/.test(lower[k + n.length] ?? ''))) return doc.slice(gt + 1, c);
-    }
-    return undefined;
+    return upToClosingTag(doc, lower, gt, n);
+  }
+  return undefined;
+}
+
+/** True when the name found at `i` is that of an opening tag: after "<", or after a short namespace prefix, and before ">", "/" or a space. */
+function opensTag(lower: string, i: number, n: string): boolean {
+  const after = lower[i + n.length];
+  if (after !== '>' && after !== '/' && !/\s/.test(after ?? '')) return false;
+  let lt = i - 1;
+  if (lower[lt] === ':') {
+    lt--;
+    const stop = Math.max(0, lt - 32);
+    while (lt > stop && NAME_CHAR.test(lower[lt] as string)) lt--;
+  }
+  return lower[lt] === '<';
+}
+
+/** What a document holds between the end of an opening tag, at `gt`, and the first closing tag of that name; undefined when there is none. */
+function upToClosingTag(doc: string, lower: string, gt: number, n: string): string | undefined {
+  for (let c = lower.indexOf('</', gt); c >= 0; c = lower.indexOf('</', c + 2)) {
+    let k = c + 2;
+    // A namespace prefix is short: look for its colon only in the next few characters.
+    const colon = lower.slice(k, k + 33).indexOf(':') + k;
+    if (colon > k && lower.slice(k, colon).split('').every((ch) => NAME_CHAR.test(ch))) k = colon + 1;
+    if (lower.startsWith(n, k) && (lower[k + n.length] === '>' || /\s/.test(lower[k + n.length] ?? ''))) return doc.slice(gt + 1, c);
   }
   return undefined;
 }
@@ -147,12 +157,19 @@ export interface HttpInfo {
  */
 const LEGACY_TLS = { rejectUnauthorized: false, minVersion: 'TLSv1' as const };
 
+/** Where a device serves pages: its address, the port, and whether that port speaks TLS. */
+export interface WebPort {
+  ip: string;
+  port: number;
+  tls: boolean;
+}
+
 /**
  * Title and Server header of the page at "/" on one port, from a GET that follows at most one
  * redirect, and only to the same device and port. Certificates are not checked: devices on a
  * local network mostly use self-signed ones.
  */
-export function httpInfo(ip: string, port: number, tls: boolean, timeoutMs: number, signal?: AbortSignal): Promise<HttpInfo | undefined> {
+export function httpInfo({ ip, port, tls }: WebPort, timeoutMs: number, signal?: AbortSignal): Promise<HttpInfo | undefined> {
   return settle<HttpInfo>(timeoutMs, signal, (finish) => {
     const request = tls ? httpsRequest : httpRequest;
     let server: string | undefined;

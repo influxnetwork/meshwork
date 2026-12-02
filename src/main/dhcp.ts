@@ -9,7 +9,7 @@
  */
 import dgram from 'node:dgram';
 import { randomBytes } from 'node:crypto';
-import { readArpTable } from '../scanner/probes';
+import { readArpTable } from '../node/probes';
 
 const MAGIC = 0x63825363;
 
@@ -59,14 +59,27 @@ export function buildDiscover(mac: Buffer, xid: Buffer, relay?: string): Buffer 
 
 const ip4 = (b: Buffer, at: number) => `${b[at]}.${b[at + 1]}.${b[at + 2]}.${b[at + 3]}`;
 
-/** Reads a DHCPOFFER for transaction `xid`; undefined for anything else. */
-export function parseOffer(msg: Buffer, xid: Buffer, from: string): DhcpOffer | undefined {
-  if (msg.length < 244 || msg[0] !== 2 || !msg.subarray(4, 8).equals(xid) || msg.readUInt32BE(236) !== MAGIC) return undefined;
-  let type: number | undefined;
-  let server: string | undefined;
-  let router: string | undefined;
-  let leaseSeconds: number | undefined;
-  const dns: string[] = [];
+/** What the options of a DHCP message say: its type, the server, the router, the DNS servers and the lease. */
+interface Options {
+  type?: number;
+  server?: string;
+  router?: string;
+  leaseSeconds?: number;
+  dns: string[];
+}
+
+/** Notes what one option says: `code`, with `len` bytes of value starting at `at`. */
+function readOption(o: Options, msg: Buffer, { code, at, len }: { code: number; at: number; len: number }): void {
+  if (code === 53) o.type = msg[at];
+  else if (code === 54 && len >= 4) o.server = ip4(msg, at);
+  else if (code === 3 && len >= 4) o.router = ip4(msg, at);
+  else if (code === 6) for (let k = 0; k + 4 <= len; k += 4) o.dns.push(ip4(msg, at + k));
+  else if (code === 51 && len === 4) o.leaseSeconds = msg.readUInt32BE(at);
+}
+
+/** Reads the options of a message, up to the end mark or to one that runs past the message. */
+function readOptions(msg: Buffer): Options {
+  const o: Options = { dns: [] };
   for (let i = 240; i < msg.length; ) {
     const code = msg[i] as number;
     if (code === 255) break;
@@ -77,13 +90,16 @@ export function parseOffer(msg: Buffer, xid: Buffer, from: string): DhcpOffer | 
     const len = msg[i + 1] ?? 0;
     const at = i + 2;
     if (at + len > msg.length) break;
-    if (code === 53) type = msg[at];
-    else if (code === 54 && len >= 4) server = ip4(msg, at);
-    else if (code === 3 && len >= 4) router = ip4(msg, at);
-    else if (code === 6) for (let k = 0; k + 4 <= len; k += 4) dns.push(ip4(msg, at + k));
-    else if (code === 51 && len === 4) leaseSeconds = msg.readUInt32BE(at);
+    readOption(o, msg, { code, at, len });
     i = at + len;
   }
+  return o;
+}
+
+/** Reads a DHCPOFFER for transaction `xid`; undefined for anything else. */
+export function parseOffer(msg: Buffer, xid: Buffer, from: string): DhcpOffer | undefined {
+  if (msg.length < 244 || msg[0] !== 2 || !msg.subarray(4, 8).equals(xid) || msg.readUInt32BE(236) !== MAGIC) return undefined;
+  const { type, server, router, dns, leaseSeconds } = readOptions(msg);
   if (type !== 2) return undefined;
   return { server: server ?? from, from, offered: ip4(msg, 16), router, dns, leaseSeconds };
 }

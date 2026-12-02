@@ -1,4 +1,4 @@
-import type { DeviceType } from '../types';
+import type { DeviceType } from '../types/device';
 
 /**
  * Kinds of evidence the identify phase collects, each a list of texts. Names are "source.part":

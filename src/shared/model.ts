@@ -32,6 +32,24 @@ const MODEL_PATTERNS: RegExp[] = [
 /** Patterns that name the firmware or software version. */
 const FIRMWARE_PATTERNS: RegExp[] = [/\bVersion\s+([\w.()-]*\d[\w.()-]*)/i, /\bfirmware\s*[:=]?\s*v?(\d[\w.-]*)/i, /,\s*((?:[A-Z]{1,3}\.)?\d+\.\d+[\w.-]*)/];
 
+/** The model the first pattern that fits finds in a description, when it is of a sensible length. */
+function modelIn(d: string): string | undefined {
+  for (const p of MODEL_PATTERNS) {
+    const m = p.exec(d)?.[1]?.trim();
+    if (m && m.length >= 3 && m.length <= 60) return m;
+  }
+  return undefined;
+}
+
+/** The firmware version the first pattern that fits finds in a description. */
+function firmwareIn(d: string): string | undefined {
+  for (const p of FIRMWARE_PATTERNS) {
+    const m = p.exec(d)?.[1]?.replace(/[,.]$/, '');
+    if (m && m.length <= 40) return m;
+  }
+  return undefined;
+}
+
 /** Model and firmware from a device description; fields are left out when not recognised. */
 export function parseDeviceModel(description?: string): DeviceModel {
   const d = description?.replace(/\s+/g, ' ').trim();
@@ -39,20 +57,10 @@ export function parseDeviceModel(description?: string): DeviceModel {
   const out: DeviceModel = {};
   // UniFi OS consoles describe only their Linux kernel; its "ui-alpine" tag names the family.
   if (/ui-alpine/i.test(d)) out.model = 'UniFi OS console';
-  for (const p of out.model ? [] : MODEL_PATTERNS) {
-    const m = p.exec(d)?.[1]?.trim();
-    if (m && m.length >= 3 && m.length <= 60) {
-      out.model = m;
-      break;
-    }
-  }
-  for (const p of FIRMWARE_PATTERNS) {
-    const m = p.exec(d)?.[1]?.replace(/[,.]$/, '');
-    if (m && m.length <= 40) {
-      out.firmware = m;
-      break;
-    }
-  }
+  const model = out.model ? undefined : modelIn(d);
+  if (model) out.model = model;
+  const firmware = firmwareIn(d);
+  if (firmware) out.firmware = firmware;
   return out;
 }
 

@@ -97,35 +97,29 @@ const publicAddressLine = (p?: PublicAddress) => {
 const SEVERITY_ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
 const SEVERITY_LABEL: Record<Severity, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
-/**
- * Findings for a network: a loop on a switch, each security risk the scan found (one finding per
- * risk, listing every device it affects) and each connectivity step that did not pass. Most severe first.
- */
-export function reportFindings<A extends Pick<Asset, 'ip' | 'risks'>>(
-  assets: A[],
-  name: (a: A) => string,
-  loops: NetworkLoop[] = [],
-  checks: ReportCheck[] = [],
-  mismatches: LinkMismatch[] = [],
-): ReportFinding[] {
-  const out: ReportFinding[] = [];
-  for (const m of mismatches) {
-    const who = (e: MismatchEnd) => e.name ?? e.ip ?? 'unknown device';
-    out.push({
-      severity: 'medium',
-      title: `${m.kind === 'nativeVlan' ? 'Native VLAN' : 'Duplex'} mismatch between ${who(m.local)} and ${who(m.remote)}`,
-      detail: mismatchAdvice(m.kind),
-      affected: [describeEnd(m.kind, m.local), describeEnd(m.kind, m.remote)],
-    });
-  }
-  for (const loop of loops) {
-    out.push({
-      severity: 'high',
-      title: `Network loop on ${loop.switchName ?? loop.switchIp}`,
-      detail: `${describeLoop(loop)}. The switch may block one of these ports, and devices behind it can lose their connection or never get an address. Unplug one of the cables.`,
-      affected: loop.ports.map((p) => `${loop.switchName ?? loop.switchIp} ${p}`),
-    });
-  }
+/** The finding of a link whose two ends are set differently. */
+function mismatchFinding(m: LinkMismatch): ReportFinding {
+  const who = (e: MismatchEnd) => e.name ?? e.ip ?? 'unknown device';
+  return {
+    severity: 'medium',
+    title: `${m.kind === 'nativeVlan' ? 'Native VLAN' : 'Duplex'} mismatch between ${who(m.local)} and ${who(m.remote)}`,
+    detail: mismatchAdvice(m.kind),
+    affected: [describeEnd(m.kind, m.local), describeEnd(m.kind, m.remote)],
+  };
+}
+
+/** The finding of a loop on a switch. */
+function loopFinding(loop: NetworkLoop): ReportFinding {
+  return {
+    severity: 'high',
+    title: `Network loop on ${loop.switchName ?? loop.switchIp}`,
+    detail: `${describeLoop(loop)}. The switch may block one of these ports, and devices behind it can lose their connection or never get an address. Unplug one of the cables.`,
+    affected: loop.ports.map((p) => `${loop.switchName ?? loop.switchIp} ${p}`),
+  };
+}
+
+/** One finding per security risk, listing every device it affects. */
+function riskFindings<A extends Pick<Asset, 'ip' | 'risks'>>(assets: A[], name: (a: A) => string): ReportFinding[] {
   const byRule = new Map<string, ReportFinding>();
   for (const a of assets) {
     for (const r of a.risks) {
@@ -135,11 +129,29 @@ export function reportFindings<A extends Pick<Asset, 'ip' | 'risks'>>(
       byRule.set(r.ruleId, f);
     }
   }
-  out.push(...byRule.values());
-  for (const c of checks) {
-    if (c.status !== 'fail' && c.status !== 'warn') continue;
-    out.push({ severity: c.status === 'fail' ? 'high' : 'medium', title: `${c.name}: ${c.summary}`, detail: checkAdvice(c.name), affected: c.target ? [c.target] : [] });
-  }
+  return [...byRule.values()];
+}
+
+/** One finding per connectivity step that did not pass. */
+function checkFindings(checks: ReportCheck[]): ReportFinding[] {
+  return checks
+    .filter((c) => c.status === 'fail' || c.status === 'warn')
+    .map((c) => ({ severity: c.status === 'fail' ? 'high' : 'medium', title: `${c.name}: ${c.summary}`, detail: checkAdvice(c.name), affected: c.target ? [c.target] : [] }));
+}
+
+/** What was found on a network besides the risks of its devices. */
+export interface Found {
+  loops?: NetworkLoop[];
+  checks?: ReportCheck[];
+  mismatches?: LinkMismatch[];
+}
+
+/**
+ * Findings for a network: a loop on a switch, each security risk the scan found (one finding per
+ * risk, listing every device it affects) and each connectivity step that did not pass. Most severe first.
+ */
+export function reportFindings<A extends Pick<Asset, 'ip' | 'risks'>>(assets: A[], name: (a: A) => string, { loops = [], checks = [], mismatches = [] }: Found = {}): ReportFinding[] {
+  const out: ReportFinding[] = [...mismatches.map(mismatchFinding), ...loops.map(loopFinding), ...riskFindings(assets, name), ...checkFindings(checks)];
   return out.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 
@@ -157,16 +169,6 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /** Only raster images embedded as data URLs are placed in the document. */
 const image = (url: string | undefined) => (url && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url) ? url : undefined);
 const font = (url: string | undefined) => (url && /^data:(font\/woff2|application\/font-woff2|application\/octet-stream);base64,[A-Za-z0-9+/=]+$/.test(url) ? url : undefined);
-
-/** True when an IPv4 address is inside a CIDR range ("10.0.0.0/24"). */
-export function inCidr(address: string | undefined, cidr: string): boolean {
-  const m = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(cidr);
-  if (!address || !m) return false;
-  const n = (ip: string) => ip.split('.').reduce((acc, o) => (acc << 8) + (Number(o) & 255), 0) >>> 0;
-  const bits = Number(m[2]);
-  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
-  return (n(address) & mask) === (n(m[1] as string) & mask);
-}
 
 /** Page width and height in inches for a paper and orientation. */
 export function pageSize(paper: ReportPaper, landscape: boolean): { w: number; h: number } {
@@ -213,31 +215,31 @@ export function printedSections(data: Pick<ReportData, 'map' | 'checks'>, option
   return SECTION_ORDER.filter((s) => on.has(s) && (s !== 'map' || !!image(data.map?.dataUrl)) && (s !== 'connectivity' || !!data.checks?.length));
 }
 
-/** The whole report as one HTML document, ready to print. */
-export function buildReportHtml(data: ReportData, options: ReportOptions): string {
-  const sections = printedSections(data, options);
-  const numbered = sections.filter((s): s is Numbered => s !== 'cover');
-  const title = (s: Numbered) => `<h2 class="title"><span>${numbered.indexOf(s) + 1}</span>${SECTION_TITLE[s]}</h2>`;
-  const b = data.branding;
-  const logo = image(b.logo);
-  const map = data.map && image(data.map.dataUrl) ? data.map : undefined;
-  const mapLandscape = options.mapOrientation === 'landscape' || (options.mapOrientation === 'auto' && !!map && map.width / map.height > 1.15);
-  const mapPage = pageSize(options.paper, mapLandscape);
-  const paperName = options.paper === 'a4' ? 'A4' : 'letter';
-  const company = b.company.trim();
-  const head = [company, data.title].filter(Boolean).join(' · ');
-  const foot = b.credit ? 'Prepared with Meshwork' : '';
-  // Text placed in CSS content strings: quotes and backslashes escaped, line breaks dropped.
-  const cssText = (s: string) => `"${s.replace(/[\r\n]+/g, ' ').replace(/["\\]/g, '\\$&').replace(/</g, '\\3c ')}"`;
+/** What the sections of a report are written from. */
+interface Doc {
+  data: ReportData;
+  options: ReportOptions;
+  /** The numbered sections that will be printed, in order. */
+  numbered: Numbered[];
+  /** The heading of a numbered section. */
+  title: (s: Numbered) => string;
+  b: ReportBranding;
+  /** The logo and the map, when each is an image that can be placed. */
+  logo?: string;
+  map?: NonNullable<ReportData['map']>;
+  /** The size of the page the map is printed on, in inches. */
+  mapPage: { w: number; h: number };
+  company: string;
+}
 
-  const parts: string[] = [];
-
-  if (sections.includes('cover')) {
-    const high = data.findings.filter((f) => f.severity === 'high').length;
-    const verdict = !data.findings.length ? 'ok' : high ? 'bad' : 'warn';
-    const verdictText = !data.findings.length ? 'No problems found' : `${data.findings.length} ${data.findings.length === 1 ? 'finding' : 'findings'} to review`;
-    const custom = options.summary?.trim();
-    parts.push(`<section class="cover">
+/** The cover: who made the report and when, the verdict, the figures, the summary and the contents. */
+function coverSection(doc: Doc): string | undefined {
+  const { data, options, numbered, logo, company, b } = doc;
+  const high = data.findings.filter((f) => f.severity === 'high').length;
+  const verdict = !data.findings.length ? 'ok' : high ? 'bad' : 'warn';
+  const verdictText = !data.findings.length ? 'No problems found' : `${data.findings.length} ${data.findings.length === 1 ? 'finding' : 'findings'} to review`;
+  const custom = options.summary?.trim();
+  return `<section class="cover">
   <div class="cover-top">
     <div class="brand">${logo ? `<img src="${logo}" alt="">` : ''}${company ? `<b>${esc(company)}</b>` : ''}</div>
     <span class="kind">Site visit report</span>
@@ -259,107 +261,115 @@ export function buildReportHtml(data: ReportData, options: ReportOptions): strin
   </div>
   <h3>Summary</h3>
   ${
-    custom
-      ? `<div class="custom">${custom
-          .split(/\n{2,}/)
-          .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
-          .join('')}</div>`
-      : `<ul class="summary">${summaryLines(data)
-          .map((l) => `<li>${esc(l)}</li>`)
-          .join('')}</ul>`
-  }
+  custom
+    ? `<div class="custom">${custom
+        .split(/\n{2,}/)
+        .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
+        .join('')}</div>`
+    : `<ul class="summary">${summaryLines(data)
+        .map((l) => `<li>${esc(l)}</li>`)
+        .join('')}</ul>`
+}
   ${numbered.length ? `<h3>Contents</h3><ol class="toc">${numbered.map((s) => `<li>${SECTION_TITLE[s]}</li>`).join('')}</ol>` : ''}
-</section>`);
-  }
+</section>`;
+}
 
-  if (sections.includes('findings')) {
-    const counts = (['high', 'medium', 'low'] as Severity[]).map((s) => [s, data.findings.filter((f) => f.severity === s).length] as const);
-    const list = data.findings
-      .map(
-        (f, i) => `<div class="finding">
+/** The findings, most important first, each with what to do about it and what it affects. */
+function findingsSection(doc: Doc): string | undefined {
+  const { data, title } = doc;
+  const counts = (['high', 'medium', 'low'] as Severity[]).map((s) => [s, data.findings.filter((f) => f.severity === s).length] as const);
+  const list = data.findings
+    .map(
+      (f, i) => `<div class="finding">
     <div class="fhead"><span class="fnum">${String(i + 1).padStart(2, '0')}</span><span class="sev ${f.severity}">${SEVERITY_LABEL[f.severity]}</span><h4>${esc(f.title)}</h4></div>
     <p>${esc(f.detail)}</p>
     ${
-      f.affected.length
-        ? `<p class="affected"><b>Affects${f.affected.length === 1 ? '' : ` ${f.affected.length}`}:</b> ${f.affected.slice(0, 12).map(esc).join(', ')}${f.affected.length > 12 ? `, and ${f.affected.length - 12} more` : ''}</p>`
-        : ''
-    }
+    f.affected.length
+      ? `<p class="affected"><b>Affects${f.affected.length === 1 ? '' : ` ${f.affected.length}`}:</b> ${f.affected.slice(0, 12).map(esc).join(', ')}${f.affected.length > 12 ? `, and ${f.affected.length - 12} more` : ''}</p>`
+      : ''
+  }
   </div>`,
-      )
-      .join('\n');
-    parts.push(`<section class="break">
+    )
+    .join('\n');
+  return `<section class="break">
   ${title('findings')}
   <p class="intro">Problems found on this visit, most important first, with what to do about each.</p>
   ${
-    data.findings.length
-      ? `<p class="sevbar">${counts.map(([s, n]) => `<span class="sev ${s}">${n} ${SEVERITY_LABEL[s].toLowerCase()}</span>`).join('')}</p>\n${list}`
-      : '<p class="none">No problems were found that need attention.</p>'
-  }
-</section>`);
-  }
+  data.findings.length
+    ? `<p class="sevbar">${counts.map(([s, n]) => `<span class="sev ${s}">${n} ${SEVERITY_LABEL[s].toLowerCase()}</span>`).join('')}</p>\n${list}`
+    : '<p class="none">No problems were found that need attention.</p>'
+}
+</section>`;
+}
 
-  if (sections.includes('map') && map) {
-    // Room left for the image under the section title, inside the page margins.
-    const maxW = mapPage.w - MARGIN_X * 2 - 0.3;
-    const maxH = mapPage.h - MARGIN_Y * 2 - 0.8;
-    parts.push(`<section class="break map-page">
+/** The map of the network, on a page of its own, as large as the page allows. */
+function mapSection(doc: Doc): string | undefined {
+  const { map, mapPage, title } = doc;
+  if (!(map)) return undefined;
+  // Room left for the image under the section title, inside the page margins.
+  const maxW = mapPage.w - MARGIN_X * 2 - 0.3;
+  const maxH = mapPage.h - MARGIN_Y * 2 - 0.8;
+  return `<section class="break map-page">
   ${title('map')}
   <div class="map"><img src="${map.dataUrl}" alt="Network map" style="max-width:${maxW.toFixed(2)}in;max-height:${maxH.toFixed(2)}in"></div>
-</section>`);
-  }
+</section>`;
+}
 
-  if (sections.includes('connectivity') && data.checks?.length) {
-    parts.push(`<section class="break">
+/** The steps of the connectivity check, with the public address when it was read. */
+function connectivitySection(doc: Doc): string | undefined {
+  const { data, title } = doc;
+  if (!(data.checks?.length)) return undefined;
+  return `<section class="break">
   ${title('connectivity')}
   <p class="intro">From this computer to the internet, step by step${data.checkedAt ? `, checked ${esc(formatDate(data.checkedAt))}` : ''}. The first step that fails is where the problem is.</p>
   <table class="checks"><thead><tr><th>Step</th><th>Result</th><th>Target</th></tr></thead><tbody>
   ${data.checks.map((c) => `<tr><td><i class="st ${c.status}"></i>${esc(c.name)}</td><td>${esc(c.summary)}</td><td class="mono">${esc(c.target ?? '')}</td></tr>`).join('\n')}
   </tbody></table>${publicAddressLine(data.publicAddress)}
-</section>`);
-  }
+</section>`;
+}
 
-  if (sections.includes('inventory')) {
-    parts.push(`<section class="break">
+/** The table of devices. */
+function inventorySection(doc: Doc): string | undefined {
+  const { data, title } = doc;
+  return `<section class="break">
   ${title('inventory')}
   <p class="intro">${data.devices.length} ${data.devices.length === 1 ? 'device' : 'devices'} found on ${esc(data.cidr)}.</p>
   <table class="inv"><thead><tr><th>Name</th><th>Address</th><th>MAC address</th><th>Manufacturer</th><th>Type</th><th class="num">Open ports</th><th class="num">Risks</th></tr></thead><tbody>
   ${data.devices
-    .map(
-      (d) =>
-        `<tr${d.worst === 'high' ? ' class="r-high"' : ''}><td>${d.name === d.ip ? '<span class="muted">—</span>' : esc(d.name)}</td><td class="mono">${esc(d.ip)}</td><td class="mono">${esc(d.mac ?? '')}</td><td>${esc(d.vendor ?? '')}</td><td>${esc(typeLabel(d.type))}</td><td class="num">${d.ports || ''}</td><td class="num">${d.risks ? `<span class="sev ${d.worst ?? 'low'}">${d.risks}</span>` : ''}</td></tr>`,
-    )
-    .join('\n')}
+  .map(
+    (d) =>
+      `<tr${d.worst === 'high' ? ' class="r-high"' : ''}><td>${d.name === d.ip ? '<span class="muted">—</span>' : esc(d.name)}</td><td class="mono">${esc(d.ip)}</td><td class="mono">${esc(d.mac ?? '')}</td><td>${esc(d.vendor ?? '')}</td><td>${esc(typeLabel(d.type))}</td><td class="num">${d.ports || ''}</td><td class="num">${d.risks ? `<span class="sev ${d.worst ?? 'low'}">${d.risks}</span>` : ''}</td></tr>`,
+  )
+  .join('\n')}
   </tbody></table>
-</section>`);
-  }
+</section>`;
+}
 
-  if (sections.includes('signoff')) {
-    parts.push(`<section class="break signoff">
+/** The lines for the technician and the client to sign. */
+function signoffSection(doc: Doc): string | undefined {
+  const { b, company, title } = doc;
+  return `<section class="break signoff">
   ${title('signoff')}
   <p class="intro">The work and findings in this report were reviewed with the client.</p>
   <div class="signs">
     <div><h4>Technician</h4><div class="line"></div><p>${esc(b.preparedBy.trim() || 'Name')}</p>${company ? `<p class="muted">${esc(company)}</p>` : ''}<div class="line"></div><p class="muted">Date</p></div>
     <div><h4>Client</h4><div class="line"></div><p class="muted">Name</p><div class="line"></div><p class="muted">Signature and date</p></div>
   </div>
-</section>`);
-  }
+</section>`;
+}
 
-  const sans = font(data.fonts?.sans);
-  const mono = font(data.fonts?.mono);
-  const margin = `font:8px "Report Sans",sans-serif;color:#667085`;
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${esc(data.title)} · Site visit report</title>
-<style>
-${sans ? `@font-face{font-family:"Report Sans";src:url(${sans}) format("woff2");font-weight:100 900}` : ''}
-${mono ? `@font-face{font-family:"Report Mono";src:url(${mono}) format("woff2");font-weight:100 900}` : ''}
-@page{size:${paperName};margin:${MARGIN_Y}in ${MARGIN_X}in;
-  @top-left{content:${cssText(head)};${margin};vertical-align:bottom;padding-bottom:10px}
-  @top-right{content:${cssText(formatDate(data.date))};${margin};vertical-align:bottom;padding-bottom:10px}
-  @bottom-left{content:${cssText(foot)};${margin};vertical-align:top;padding-top:10px}
-  @bottom-right{content:counter(page) " / " counter(pages);${margin};vertical-align:top;padding-top:10px}}
-@page cover{@top-left{content:none}@top-right{content:none}}
-@page map{size:${paperName} ${mapLandscape ? 'landscape' : 'portrait'}}
-*{box-sizing:border-box}
+/** The writer of each section. */
+const SECTION: Record<ReportSection, (doc: Doc) => string | undefined> = {
+  cover: coverSection,
+  findings: findingsSection,
+  map: mapSection,
+  connectivity: connectivitySection,
+  inventory: inventorySection,
+  signoff: signoffSection,
+};
+
+/** The styles of the report that do not depend on what it holds. */
+const STYLE = `*{box-sizing:border-box}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font:10px/1.5 "Report Sans",-apple-system,"Segoe UI",Roboto,sans-serif;color:#101828}
 .mono{font-family:"Report Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
@@ -420,7 +430,44 @@ table.checks td:first-child{width:30%;font-weight:500;white-space:nowrap}
 .signs h4{margin:0 0 30px;font-size:11px}
 .signs .line{border-bottom:1px solid #98a2b3;height:34px}
 .signs p{margin:4px 0 0}
-</style></head>
+`;
+
+/** The whole report as one HTML document, ready to print. */
+export function buildReportHtml(data: ReportData, options: ReportOptions): string {
+  const sections = printedSections(data, options);
+  const numbered = sections.filter((s): s is Numbered => s !== 'cover');
+  const title = (s: Numbered) => `<h2 class="title"><span>${numbered.indexOf(s) + 1}</span>${SECTION_TITLE[s]}</h2>`;
+  const b = data.branding;
+  const logo = image(b.logo);
+  const map = data.map && image(data.map.dataUrl) ? data.map : undefined;
+  const mapLandscape = options.mapOrientation === 'landscape' || (options.mapOrientation === 'auto' && !!map && map.width / map.height > 1.15);
+  const mapPage = pageSize(options.paper, mapLandscape);
+  const paperName = options.paper === 'a4' ? 'A4' : 'letter';
+  const company = b.company.trim();
+  const head = [company, data.title].filter(Boolean).join(' · ');
+  const foot = b.credit ? 'Prepared with Meshwork' : '';
+  // Text placed in CSS content strings: quotes and backslashes escaped, line breaks dropped.
+  const cssText = (s: string) => `"${s.replace(/[\r\n]+/g, ' ').replace(/["\\]/g, '\\$&').replace(/</g, '\\3c ')}"`;
+
+  const doc: Doc = { data, options, numbered, title, b, logo, map, mapPage, company };
+  const parts = sections.flatMap((s) => SECTION[s](doc) ?? []);
+
+  const sans = font(data.fonts?.sans);
+  const mono = font(data.fonts?.mono);
+  const margin = `font:8px "Report Sans",sans-serif;color:#667085`;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${esc(data.title)} · Site visit report</title>
+<style>
+${sans ? `@font-face{font-family:"Report Sans";src:url(${sans}) format("woff2");font-weight:100 900}` : ''}
+${mono ? `@font-face{font-family:"Report Mono";src:url(${mono}) format("woff2");font-weight:100 900}` : ''}
+@page{size:${paperName};margin:${MARGIN_Y}in ${MARGIN_X}in;
+  @top-left{content:${cssText(head)};${margin};vertical-align:bottom;padding-bottom:10px}
+  @top-right{content:${cssText(formatDate(data.date))};${margin};vertical-align:bottom;padding-bottom:10px}
+  @bottom-left{content:${cssText(foot)};${margin};vertical-align:top;padding-top:10px}
+  @bottom-right{content:counter(page) " / " counter(pages);${margin};vertical-align:top;padding-top:10px}}
+@page cover{@top-left{content:none}@top-right{content:none}}
+@page map{size:${paperName} ${mapLandscape ? 'landscape' : 'portrait'}}
+${STYLE}</style></head>
 <body>
 ${parts.join('\n')}
 </body></html>`;

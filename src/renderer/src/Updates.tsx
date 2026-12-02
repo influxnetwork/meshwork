@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowDownToLine, RefreshCw, RotateCw, ShieldCheck } from 'lucide-react';
 import { create } from 'zustand';
-import type { UpdateMode, UpdateStatus } from '@shared/types';
+import type { UpdateMode, UpdateState, UpdateStatus } from '@shared/types';
 import { notesSince } from '@shared/release-notes';
 import { cleanError, useStore } from './store';
 import { relativeTime } from './ui';
@@ -65,30 +65,90 @@ const MODES: { value: UpdateMode; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
 ];
 
+/** What the Updates section says about where the check stands. */
+function statusLine(state: UpdateState | undefined): string {
+  if (!state) return 'Checks run shortly after launch and every few hours.';
+  switch (state.kind) {
+    case 'unsupported':
+      return state.reason;
+    case 'checking':
+      return 'Checking…';
+    case 'current':
+      return `Up to date · checked ${relativeTime(state.checkedAt)}`;
+    case 'available':
+      return `Version ${state.version} is available`;
+    case 'downloading':
+      return `Downloading version ${state.version} · ${state.percent}%`;
+    case 'ready':
+      return `Version ${state.version} is ready; it installs when Meshwork restarts`;
+    case 'error':
+      return `Could not check: ${state.message}`;
+    case 'idle':
+      return 'Checks run shortly after launch and every few hours.';
+  }
+}
+
+/** The button beside the status: restart when a version is ready, download when one is on offer, else check now. None in the App Store build. */
+function UpdateAction({ status }: { status?: UpdateStatus }) {
+  const set = useUpdates((s) => s.set);
+  const state = status?.state;
+  const checking = state?.kind === 'checking';
+  if (status?.appStore) return null;
+  if (state?.kind === 'ready') {
+    return (
+      <button className="btn sm primary" onClick={() => void run(() => window.api.updates.install())}>
+        <RotateCw className="icon" /> Restart now
+      </button>
+    );
+  }
+  if (state?.kind === 'available') {
+    return (
+      <button className="btn sm primary" onClick={() => void run(() => window.api.updates.download())}>
+        <ArrowDownToLine className="icon" /> Download
+      </button>
+    );
+  }
+  return (
+    <button
+      className="btn sm"
+      disabled={checking || state?.kind === 'unsupported' || state?.kind === 'downloading'}
+      onClick={() => void run(async () => set(await window.api.updates.check()))}
+    >
+      <RefreshCw className="icon" style={checking ? { animation: 'spin 1.2s linear infinite' } : undefined} />
+      {checking ? 'Checking…' : 'Check now'}
+    </button>
+  );
+}
+
+/** The choice between installing new versions by itself and asking first. */
+function InstallModes({ status }: { status?: UpdateStatus }) {
+  const set = useUpdates((s) => s.set);
+  return (
+    <div className="opt-row">
+      <div>
+        <b>Install new versions</b>
+        <p>Automatic downloads in the background and installs when you quit. Ask first shows a button in the title bar.</p>
+      </div>
+      <span className="seg" role="group" aria-label="Install new versions">
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            aria-pressed={status?.mode === m.value}
+            disabled={!status}
+            onClick={() => void run(async () => set(await window.api.updates.setMode(m.value)))}
+          >
+            {m.label}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /** Settings section: the current version, a manual check and how new versions are installed. */
 export function UpdateSettings() {
   const status = useUpdates((s) => s.status);
-  const set = useUpdates((s) => s.set);
   const version = useStore((s) => s.info?.version);
-  const state = status?.state;
-  const checking = state?.kind === 'checking';
-
-  const line =
-    state?.kind === 'unsupported'
-      ? state.reason
-      : state?.kind === 'checking'
-        ? 'Checking…'
-        : state?.kind === 'current'
-          ? `Up to date · checked ${relativeTime(state.checkedAt)}`
-          : state?.kind === 'available'
-            ? `Version ${state.version} is available`
-            : state?.kind === 'downloading'
-              ? `Downloading version ${state.version} · ${state.percent}%`
-              : state?.kind === 'ready'
-                ? `Version ${state.version} is ready; it installs when Meshwork restarts`
-                : state?.kind === 'error'
-                  ? `Could not check: ${state.message}`
-                  : 'Checks run shortly after launch and every few hours.';
 
   return (
     <section className="settings-section" aria-labelledby="settings-updates">
@@ -98,47 +158,11 @@ export function UpdateSettings() {
       <div className="opt-row">
         <div>
           <b>Meshwork {version ? `v${version}` : ''}</b>
-          <p>{line}</p>
+          <p>{statusLine(status?.state)}</p>
         </div>
-        {status?.appStore ? null : state?.kind === 'ready' ? (
-          <button className="btn sm primary" onClick={() => void run(() => window.api.updates.install())}>
-            <RotateCw className="icon" /> Restart now
-          </button>
-        ) : state?.kind === 'available' ? (
-          <button className="btn sm primary" onClick={() => void run(() => window.api.updates.download())}>
-            <ArrowDownToLine className="icon" /> Download
-          </button>
-        ) : (
-          <button
-            className="btn sm"
-            disabled={checking || state?.kind === 'unsupported' || state?.kind === 'downloading'}
-            onClick={() => void run(async () => set(await window.api.updates.check()))}
-          >
-            <RefreshCw className="icon" style={checking ? { animation: 'spin 1.2s linear infinite' } : undefined} />
-            {checking ? 'Checking…' : 'Check now'}
-          </button>
-        )}
+        <UpdateAction status={status} />
       </div>
-      {!status?.appStore && (
-        <div className="opt-row">
-          <div>
-            <b>Install new versions</b>
-            <p>Automatic downloads in the background and installs when you quit. Ask first shows a button in the title bar.</p>
-          </div>
-          <span className="seg" role="group" aria-label="Install new versions">
-            {MODES.map((m) => (
-              <button
-                key={m.value}
-                aria-pressed={status?.mode === m.value}
-                disabled={!status}
-                onClick={() => void run(async () => set(await window.api.updates.setMode(m.value)))}
-              >
-                {m.label}
-              </button>
-            ))}
-          </span>
-        </div>
-      )}
+      {!status?.appStore && <InstallModes status={status} />}
     </section>
   );
 }
@@ -244,10 +268,13 @@ export function WhatsNewNotice() {
 
   const done = () => void run(async () => set(await window.api.updates.dismissWhatsNew()));
 
-  // An update without notes (or a downgrade) is marked as read without interrupting.
+  // An update without notes (or a downgrade) is marked as read without interrupting: once for each
+  // pair of versions there is nothing to tell about.
+  const markRead = useEffectEvent(done);
+  const nothingToTell = !!range && !open;
   useEffect(() => {
-    if (range && !open) done();
-  }, [range?.from, range?.to, open]);
+    if (nothingToTell) markRead();
+  }, [nothingToTell, range?.from, range?.to]);
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && done()}>

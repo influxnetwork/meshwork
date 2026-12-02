@@ -61,9 +61,10 @@ export function networkKey(n: WifiNetwork, index: number): string {
 
 /**
  * Folds one scan into the list: reported networks are refreshed and get a signal sample; stable
- * networks missing from the scan stay for `keepMs` after they were last seen.
+ * networks missing from the scan stay for `keepMs` after they were last seen, and signal samples
+ * older than `historyMs` are dropped.
  */
-export function mergeScan(prev: SeenNetwork[], scan: WifiNetwork[], now: number, keepMs: number, historyMs: number): SeenNetwork[] {
+export function mergeScan(prev: SeenNetwork[], scan: WifiNetwork[], now: number, { keepMs, historyMs }: { keepMs: number; historyMs: number }): SeenNetwork[] {
   const byKey = new Map(prev.map((n) => [n.key, n]));
   const reported = new Set<string>();
   const next: SeenNetwork[] = [];

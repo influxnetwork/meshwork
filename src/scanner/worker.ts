@@ -4,8 +4,8 @@
  */
 import type { ScanEvent, ScanSettings } from '@shared/types';
 import { runScan } from './engine';
-import { VendorDb } from './analysis';
-import { readArpTable, readNeighbors6, type Neighbor6 } from './probes';
+import { VendorDb } from '../node/vendor-db';
+import { readArpTable, readNeighbors6, type Neighbor6 } from '../node/probes';
 
 type Inbound =
   | { type: 'start'; runId: string; settings: ScanSettings; vendorDbPath: string }

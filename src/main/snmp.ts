@@ -134,6 +134,55 @@ async function walkRows(session: Session, oid: string, pace: Pace): Promise<Varb
   return [...first.rows, ...rest.rows];
 }
 
+/** True when the device gave something for a table: rows, or an error status. */
+const answered = (w: Walked): boolean => !w.silent || w.rows.length > 0;
+
+/**
+ * Asks a device that left several tables in a row unanswered for its name. False when that gets
+ * no answer either: the device is marked as gone. Otherwise the read goes on at the gentle pace.
+ */
+async function stillThere(session: Session, pace: Pace): Promise<boolean> {
+  if (!(await get(session, [OID.sysName])).length) {
+    pace.gone = true;
+    return false;
+  }
+  // From the second time on the count starts at one, so a run of tables it keeps silent on is not tried twice each.
+  pace.unanswered = pace.mute ? 1 : 0;
+  pace.mute = true;
+  pace.gentle = true;
+  return true;
+}
+
+/**
+ * For a device that answered `single` one row at a time and has never answered a bulk request:
+ * after a pause, one more bulk request tells a device that missed a request from one that answers
+ * none of them, which is read one row at a time from then on. Gives the fuller of the two reads.
+ */
+async function walkInBulkAgain(session: Session, oid: string, pace: Pace, single: Walked): Promise<Varbind[]> {
+  await pause(RETRY_PAUSE_MS);
+  const again = await walkOnce(session, oid, GENTLE_REPETITIONS);
+  pace.unanswered = 0;
+  if (answered(again)) pace.bulkAnswered = true;
+  else pace.singly = true;
+  return again.rows.length >= single.rows.length ? again.rows : single.rows;
+}
+
+/**
+ * True for a table with no answer right after another one, on a device known to keep silent on
+ * tables it does not hold; a single table missed among answered ones is still tried again.
+ */
+const notTriedAgain = (pace: Pace, first: Walked): boolean => !!pace.mute && pace.bulkAnswered && pace.unanswered > 0 && !answered(first);
+
+/** The second try of a table whose `first` read failed: after a pause and at the gentle pace. Gives the fuller of the two reads. */
+async function walkGently(session: Session, oid: string, pace: Pace, first: Walked): Promise<Varbind[]> {
+  pace.gentle = true;
+  await pause(RETRY_PAUSE_MS);
+  const second = await walkOnce(session, oid, GENTLE_REPETITIONS);
+  if (answered(second)) pace.bulkAnswered = true;
+  note(pace, first, second);
+  return second.rows.length >= first.rows.length ? second.rows : first.rows;
+}
+
 /**
  * Walks a subtree; resolves with whatever was read, empty when the device does not have it. A
  * walk that fails is tried again once, after a pause and at the gentle pace, so a busy agent does
@@ -147,48 +196,22 @@ async function walkRows(session: Session, oid: string, pace: Pace): Promise<Varb
  */
 async function walk(session: Session, oid: string, pace: Pace): Promise<Varbind[]> {
   if (pace.gone) return [];
-  if (pace.unanswered >= UNANSWERED_LIMIT) {
-    if (!(await get(session, [OID.sysName])).length) {
-      pace.gone = true;
-      return [];
-    }
-    // From the second time on the count starts at one, so a run of tables it keeps silent on is not tried twice each.
-    pace.unanswered = pace.mute ? 1 : 0;
-    pace.mute = true;
-    pace.gentle = true;
-  }
+  if (pace.unanswered >= UNANSWERED_LIMIT && !(await stillThere(session, pace))) return [];
   if (pace.singly) return walkRows(session, oid, pace);
   if (pace.gentle) await pause(GENTLE_GAP_MS);
   const first = await walkOnce(session, oid, pace.gentle ? GENTLE_REPETITIONS : REPETITIONS);
-  if (!first.silent || first.rows.length) pace.bulkAnswered = true;
+  if (answered(first)) pace.bulkAnswered = true;
   if (!first.failed) {
     pace.unanswered = 0;
     return first.rows;
   }
-  // Right after another table with no answer; a single table missed among answered ones is still tried again.
-  if (pace.mute && pace.bulkAnswered && pace.unanswered > 0 && first.silent && !first.rows.length) {
+  if (notTriedAgain(pace, first)) {
     note(pace, first);
     return [];
   }
-  if (!pace.bulkAnswered) {
-    const single = await walkSingly(session, oid);
-    if (!single.failed) {
-      // The device is there. After a pause, one more bulk request tells a device that missed a
-      // request from one that answers none of them.
-      await pause(RETRY_PAUSE_MS);
-      const again = await walkOnce(session, oid, GENTLE_REPETITIONS);
-      pace.unanswered = 0;
-      if (!again.silent || again.rows.length) pace.bulkAnswered = true;
-      else pace.singly = true;
-      return again.rows.length >= single.rows.length ? again.rows : single.rows;
-    }
-  }
-  pace.gentle = true;
-  await pause(RETRY_PAUSE_MS);
-  const second = await walkOnce(session, oid, GENTLE_REPETITIONS);
-  if (!second.silent || second.rows.length) pace.bulkAnswered = true;
-  note(pace, first, second);
-  return second.rows.length >= first.rows.length ? second.rows : first.rows;
+  const single = pace.bulkAnswered ? undefined : await walkSingly(session, oid);
+  if (single && !single.failed) return walkInBulkAgain(session, oid, pace, single);
+  return walkGently(session, oid, pace, first);
 }
 
 /** True when the address answers SNMP with this community. */
@@ -201,78 +224,89 @@ export async function probe(ip: string, community: string): Promise<boolean> {
   }
 }
 
+/** Reads one table of the device being read. */
+type ReadTable = (oid: string) => Promise<Varbind[]>;
+
+/** The values and the tables every device is asked for, one after another: small switches answer slowly to parallel walks. */
+async function readTables(session: Session, walk: ReadTable): Promise<GearWalks> {
+  const system = [
+    ...(await get(session, [OID.sysName, OID.sysDescr, OID.sysObjectId, OID.sysUpTime])),
+    ...(await get(session, [OID.baseBridgeAddress, OID.stpPriority])),
+    ...(await get(session, [OID.ipForwarding, OID.ipRouteNextHopDefault, OID.ipRouteIfIndexDefault])),
+  ];
+  return {
+    system,
+    ifName: await walk(OID.ifName),
+    ifDescr: await walk(OID.ifDescr),
+    ifPhysAddress: await walk(OID.ifPhysAddress),
+    ifAlias: await walk(OID.ifAlias),
+    ifOperStatus: await walk(OID.ifOperStatus),
+    ifHighSpeed: await walk(OID.ifHighSpeed),
+    ifStack: await walk(OID.ifStackStatus),
+    basePortIfIndex: await walk(OID.basePortIfIndex),
+    stpPortState: await walk(OID.stpPortState),
+    qFdbPort: await walk(OID.qFdbPort),
+    qFdbStatus: await walk(OID.qFdbStatus),
+    dot1dFdbPort: [],
+    dot1dFdbStatus: [],
+    ipNetToMedia: await walk(OID.ipNetToMedia),
+    ipAdEntIfIndex: await walk(OID.ipAdEntIfIndex),
+    ipAdEntNetMask: await walk(OID.ipAdEntNetMask),
+    defaultRoutes: [...(await walk(OID.ipCidrRouteIfIndexDefault)), ...(await walk(OID.inetCidrRouteIfIndexDefault))],
+    vlanStaticName: await walk(OID.vlanStaticName),
+    vlanStaticEgress: await walk(OID.vlanStaticEgress),
+    vlanStaticUntagged: await walk(OID.vlanStaticUntagged),
+    vlanCurrentEgress: await walk(OID.vlanCurrentEgress),
+    vlanCurrentUntagged: await walk(OID.vlanCurrentUntagged),
+    pvid: await walk(OID.pvid),
+    lldpLocPortId: await walk(OID.lldpLocPortId),
+    lldpRem: await walk(OID.lldpRem),
+    lldpRemManAddr: await walk(OID.lldpRemManAddr),
+    cdpCache: await walk(OID.cdpCache),
+    pethPortDetection: await walk(OID.pethPortDetection),
+    pethMain: await walk(OID.pethMain),
+    poePortMilliwatts: await walk(OID.poePortMilliwattsSb),
+  };
+}
+
+/** Reads the other tables a switch may publish its VLANs in, when the usual ones gave nothing. */
+async function readOtherVlanTables(w: GearWalks, walk: ReadTable): Promise<void> {
+  // Switches that publish VLANs only in the IEEE 802.1Q bridge tables (indexed by component).
+  if (!w.vlanStaticName.length && !w.pvid.length && !w.vlanCurrentEgress.length && !w.vlanStaticEgress.length) {
+    w.ieeeVlanStaticName = await walk(OID.ieeeVlanStaticName);
+    w.ieeePvid = await walk(OID.ieeePvid);
+    w.ieeeVlanStaticEgress = await walk(OID.ieeeVlanStaticEgress);
+    w.ieeeVlanStaticUntagged = await walk(OID.ieeeVlanStaticUntagged);
+  }
+  // Cisco switches that publish no 802.1Q tables at all: their own VLAN tables.
+  const noVlans = [w.vlanStaticName, w.pvid, w.vlanCurrentEgress, w.vlanStaticEgress, w.ieeeVlanStaticName, w.ieeePvid, w.ieeeVlanStaticEgress].every((x) => !x?.length);
+  if (!noVlans) return;
+  w.ciscoVlanName = await walk(OID.ciscoVlanName);
+  if (!w.ciscoVlanName.length) return;
+  w.ciscoTrunkStatus = await walk(OID.ciscoTrunkStatus);
+  w.ciscoTrunkNative = await walk(OID.ciscoTrunkNative);
+  w.ciscoTrunkVlans = [];
+  for (const oid of [OID.ciscoTrunkVlans1k, OID.ciscoTrunkVlans2k, OID.ciscoTrunkVlans3k, OID.ciscoTrunkVlans4k]) w.ciscoTrunkVlans.push(...(await walk(oid)));
+  w.ciscoAccessVlan = await walk(OID.ciscoAccessVlan);
+}
+
 /** Reads everything the map uses from one device. */
 export async function readGear(ip: string, community: string): Promise<GearDevice> {
   const session = open(ip, community, READ_TIMEOUT_MS, 1);
   const pace: Pace = { gentle: false, bulkAnswered: false, singly: false, unanswered: 0 };
+  const table: ReadTable = (oid) => walk(session, oid, pace);
   try {
-    const system = [
-      ...(await get(session, [OID.sysName, OID.sysDescr, OID.sysObjectId, OID.sysUpTime])),
-      ...(await get(session, [OID.baseBridgeAddress, OID.stpPriority])),
-      ...(await get(session, [OID.ipForwarding, OID.ipRouteNextHopDefault, OID.ipRouteIfIndexDefault])),
-    ];
-    // Tables are read one after another: small switches answer slowly to parallel walks.
-    const w: GearWalks = {
-      system,
-      ifName: await walk(session, OID.ifName, pace),
-      ifDescr: await walk(session, OID.ifDescr, pace),
-      ifPhysAddress: await walk(session, OID.ifPhysAddress, pace),
-      ifAlias: await walk(session, OID.ifAlias, pace),
-      ifOperStatus: await walk(session, OID.ifOperStatus, pace),
-      ifHighSpeed: await walk(session, OID.ifHighSpeed, pace),
-      ifStack: await walk(session, OID.ifStackStatus, pace),
-      basePortIfIndex: await walk(session, OID.basePortIfIndex, pace),
-      stpPortState: await walk(session, OID.stpPortState, pace),
-      qFdbPort: await walk(session, OID.qFdbPort, pace),
-      qFdbStatus: await walk(session, OID.qFdbStatus, pace),
-      dot1dFdbPort: [],
-      dot1dFdbStatus: [],
-      ipNetToMedia: await walk(session, OID.ipNetToMedia, pace),
-      ipAdEntIfIndex: await walk(session, OID.ipAdEntIfIndex, pace),
-      ipAdEntNetMask: await walk(session, OID.ipAdEntNetMask, pace),
-      defaultRoutes: [...(await walk(session, OID.ipCidrRouteIfIndexDefault, pace)), ...(await walk(session, OID.inetCidrRouteIfIndexDefault, pace))],
-      vlanStaticName: await walk(session, OID.vlanStaticName, pace),
-      vlanStaticEgress: await walk(session, OID.vlanStaticEgress, pace),
-      vlanStaticUntagged: await walk(session, OID.vlanStaticUntagged, pace),
-      vlanCurrentEgress: await walk(session, OID.vlanCurrentEgress, pace),
-      vlanCurrentUntagged: await walk(session, OID.vlanCurrentUntagged, pace),
-      pvid: await walk(session, OID.pvid, pace),
-      lldpLocPortId: await walk(session, OID.lldpLocPortId, pace),
-      lldpRem: await walk(session, OID.lldpRem, pace),
-      lldpRemManAddr: await walk(session, OID.lldpRemManAddr, pace),
-      cdpCache: await walk(session, OID.cdpCache, pace),
-      pethPortDetection: await walk(session, OID.pethPortDetection, pace),
-      pethMain: await walk(session, OID.pethMain, pace),
-      poePortMilliwatts: await walk(session, OID.poePortMilliwattsSb, pace),
-    };
+    const w = await readTables(session, table);
     // Devices that publish their ARP table only in the newer IP-MIB table.
-    if (!w.ipNetToMedia.length) w.ipNetToPhysical = await walk(session, OID.ipNetToPhysical, pace);
-    // Switches that publish VLANs only in the IEEE 802.1Q bridge tables (indexed by component).
-    if (!w.vlanStaticName.length && !w.pvid.length && !w.vlanCurrentEgress.length && !w.vlanStaticEgress.length) {
-      w.ieeeVlanStaticName = await walk(session, OID.ieeeVlanStaticName, pace);
-      w.ieeePvid = await walk(session, OID.ieeePvid, pace);
-      w.ieeeVlanStaticEgress = await walk(session, OID.ieeeVlanStaticEgress, pace);
-      w.ieeeVlanStaticUntagged = await walk(session, OID.ieeeVlanStaticUntagged, pace);
-    }
-    // Cisco switches that publish no 802.1Q tables at all: their own VLAN tables.
-    const noVlans = [w.vlanStaticName, w.pvid, w.vlanCurrentEgress, w.vlanStaticEgress, w.ieeeVlanStaticName, w.ieeePvid, w.ieeeVlanStaticEgress].every((x) => !x?.length);
-    if (noVlans) {
-      w.ciscoVlanName = await walk(session, OID.ciscoVlanName, pace);
-      if (w.ciscoVlanName.length) {
-        w.ciscoTrunkStatus = await walk(session, OID.ciscoTrunkStatus, pace);
-        w.ciscoTrunkNative = await walk(session, OID.ciscoTrunkNative, pace);
-        w.ciscoTrunkVlans = [];
-        for (const oid of [OID.ciscoTrunkVlans1k, OID.ciscoTrunkVlans2k, OID.ciscoTrunkVlans3k, OID.ciscoTrunkVlans4k]) w.ciscoTrunkVlans.push(...(await walk(session, oid, pace)));
-        w.ciscoAccessVlan = await walk(session, OID.ciscoAccessVlan, pace);
-      }
-    }
+    if (!w.ipNetToMedia.length) w.ipNetToPhysical = await table(OID.ipNetToPhysical);
+    await readOtherVlanTables(w, table);
     // Port duplex is compared with what CDP neighbours announce, so it is read only when there are some.
-    if (w.cdpCache?.length) w.dot3Duplex = await walk(session, OID.dot3Duplex, pace);
+    if (w.cdpCache?.length) w.dot3Duplex = await table(OID.dot3Duplex);
     // Switches that do not publish per-port watts one way may publish them the other.
-    if (!w.poePortMilliwatts.length && w.pethPortDetection.length) w.poePortMilliwatts = await walk(session, OID.poePortMilliwattsCisco, pace);
+    if (!w.poePortMilliwatts.length && w.pethPortDetection.length) w.poePortMilliwatts = await table(OID.poePortMilliwattsCisco);
     if (!w.qFdbPort.length) {
-      w.dot1dFdbPort = await walk(session, OID.dot1dFdbPort, pace);
-      w.dot1dFdbStatus = await walk(session, OID.dot1dFdbStatus, pace);
+      w.dot1dFdbPort = await table(OID.dot1dFdbPort);
+      w.dot1dFdbStatus = await table(OID.dot1dFdbStatus);
     }
     return parseGear(ip, w);
   } finally {

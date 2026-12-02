@@ -38,11 +38,19 @@ interface Reply {
   data: Buffer;
 }
 
+/** How long to listen for replies, what stops the wait, the local address to send from and the hop limit of the datagram. */
+interface ExchangeOptions {
+  timeoutMs: number;
+  signal?: AbortSignal;
+  localAddress?: string;
+  ttl?: number;
+}
+
 /**
  * Sends one datagram and collects every reply for `timeoutMs`, or until `signal` aborts. Replies
  * come back to the socket's own port, which keeps responders answering this query only.
  */
-function exchange(message: Buffer, target: Target, timeoutMs: number, signal?: AbortSignal, localAddress?: string, ttl = 2): Promise<Reply[]> {
+function exchange(message: Buffer, target: Target, { timeoutMs, signal, localAddress, ttl = 2 }: ExchangeOptions): Promise<Reply[]> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve([]);
     const replies: Reply[] = [];
@@ -123,7 +131,7 @@ export function mdnsServiceTypes(packet: Buffer): string[] {
 export async function mdnsServices(timeoutMs: number, signal?: AbortSignal, target: Target = MDNS, localAddress?: string): Promise<Map<string, string[]>> {
   const query = dnsPacket.encode({ type: 'query', id: randomInt(1, 65535), flags: 0, questions: [{ type: 'PTR', name: SERVICE_LIST, class: 'IN' }] });
   const found = new Map<string, string[]>();
-  for (const r of await exchange(query, target, timeoutMs, signal, localAddress, 255)) {
+  for (const r of await exchange(query, target, { timeoutMs, signal, localAddress, ttl: 255 })) {
     if (signal?.aborted) break;
     addValues(found, r.address, mdnsServiceTypes(r.data));
   }
@@ -151,8 +159,8 @@ export interface UpnpDevice {
   server?: string;
 }
 
-/** Type, name, manufacturer and model of the root device of a UPnP description. */
-export function parseUpnpDescription(xml: string): UpnpDevice | undefined {
+/** The text of the root device of a description, without its embedded devices, which come after <deviceList>; undefined when there is no device. */
+function rootDevice(xml: string): string | undefined {
   const lowerAll = asciiLower(xml);
   let start = -1;
   for (let i = lowerAll.indexOf('<device'); i >= 0; i = lowerAll.indexOf('<device', i + 7)) {
@@ -163,23 +171,32 @@ export function parseUpnpDescription(xml: string): UpnpDevice | undefined {
     }
   }
   if (start < 0) return undefined;
-  // Only the root device: its embedded devices come after <deviceList>.
   const rest = xml.slice(start);
   const lowerRest = lowerAll.slice(start);
   const cut = [lowerRest.indexOf('<devicelist'), lowerRest.indexOf('</device>')].filter((n) => n >= 0);
-  const root = cut.length ? rest.slice(0, Math.min(...cut)) : rest;
+  return cut.length ? rest.slice(0, Math.min(...cut)) : rest;
+}
+
+/**
+ * The model from its name and its number. The number is added only when it is not already part
+ * of the name, or the name of it (some makers repeat the name and the firmware there).
+ */
+function modelFrom(name?: string, number?: string): string | undefined {
+  const related = name && number && (name.includes(number) || number.includes(name));
+  return name && number && !related ? clip(`${name} ${number}`) : (name ?? number);
+}
+
+/** Type, name, manufacturer and model of the root device of a UPnP description. */
+export function parseUpnpDescription(xml: string): UpnpDevice | undefined {
+  const root = rootDevice(xml);
+  if (root === undefined) return undefined;
   const lowerRoot = asciiLower(root);
   const tag = (name: string) => {
     const raw = elementText(root, name, lowerRoot);
     const text = raw ? markupText(raw) : '';
     return text ? clip(text) : undefined;
   };
-  const name = tag('modelName');
-  const number = tag('modelNumber');
-  // The number is added only when it is not already part of the name, or the name of it (some
-  // makers repeat the name and the firmware there).
-  const related = name && number && (name.includes(number) || number.includes(name));
-  const model = name && number && !related ? clip(`${name} ${number}`) : (name ?? number);
+  const model = modelFrom(tag('modelName'), tag('modelNumber'));
   const device: UpnpDevice = {};
   const deviceType = tag('deviceType');
   const friendlyName = tag('friendlyName');
@@ -223,23 +240,24 @@ function fetchText(url: URL, timeoutMs: number, signal?: AbortSignal): Promise<s
   });
 }
 
+/** Where an SSDP search is sent and from which local address, and whose descriptions may be fetched. */
+export interface SsdpOptions {
+  target?: Target;
+  localAddress?: string;
+  /** Addresses in the scan; descriptions are fetched only from these. Undefined allows any. */
+  allow?: Set<string>;
+}
+
 /**
  * Root device description of each device that answers an SSDP search, by address. The
  * description is fetched only over plain HTTP from the address that answered.
  */
-export async function ssdpDiscover(
-  timeoutMs: number,
-  signal?: AbortSignal,
-  target: Target = SSDP,
-  localAddress?: string,
-  /** Addresses in the scan; descriptions are fetched only from these. Undefined allows any. */
-  allow?: Set<string>,
-): Promise<Map<string, UpnpDevice>> {
+export async function ssdpDiscover(timeoutMs: number, signal?: AbortSignal, { target = SSDP, localAddress, allow }: SsdpOptions = {}): Promise<Map<string, UpnpDevice>> {
   const search = Buffer.from(
     `M-SEARCH * HTTP/1.1\r\nHOST: ${SSDP.address}:${SSDP.port}\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ssdp:all\r\nUSER-AGENT: Meshwork network inventory\r\n\r\n`,
   );
   const locations = new Map<string, { url: URL; server?: string }>();
-  for (const r of await exchange(search, target, timeoutMs, signal, localAddress)) {
+  for (const r of await exchange(search, target, { timeoutMs, signal, localAddress })) {
     if (signal?.aborted) break;
     if (locations.has(r.address) || (allow && !allow.has(r.address))) continue;
     const reply = parseSsdpResponse(r.data.toString('latin1'));
@@ -302,7 +320,7 @@ export async function onvifDiscover(timeoutMs: number, signal?: AbortSignal, tar
       '<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>',
   );
   const found = new Map<string, string[]>();
-  for (const r of await exchange(probe, target, timeoutMs, signal, localAddress)) {
+  for (const r of await exchange(probe, target, { timeoutMs, signal, localAddress })) {
     if (signal?.aborted) break;
     addValues(found, r.address, parseOnvifMatch(r.data.toString('utf8')));
   }

@@ -9,9 +9,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WifiLocation, WifiReport } from '@shared/types';
-import { VendorDb } from '../scanner/analysis';
+import { VendorDb } from '../node/vendor-db';
 import { vendorDbPath } from './vendors';
-import { isAppStoreBuild } from '../scanner/sandbox-net';
+import { isAppStoreBuild } from '../node/sandbox-net';
 import { fromHelper, netshNeedsLocation, parseNetshInterface, parseNetshNetworks, type HelperReport } from './wifi-format';
 
 /** The background helper app bundle (macOS). */

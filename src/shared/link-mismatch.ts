@@ -43,32 +43,64 @@ const VALUE: Record<MismatchKind, (end: { iface?: GearInterface; announced?: Gea
   duplex: ({ iface, announced }) => iface?.duplex ?? announced?.duplex,
 };
 
+/** A link heard over CDP, with what is known of each of its ends. */
+interface HeardLink {
+  d: GearDevice;
+  n: GearNeighbor;
+  /** Where on `d` the neighbour was heard. */
+  iface?: GearInterface;
+  /** The neighbour, when it is managed too; what it heard from this port; and its port on the link. */
+  peer?: GearDevice;
+  back?: GearNeighbor;
+  peerIface?: GearInterface;
+}
+
+function heardLink(devices: GearDevice[], d: GearDevice, n: GearNeighbor): HeardLink {
+  const iface = d.interfaces.find((i) => i.ifIndex === n.localIfIndex);
+  const peer = devices.find((e) => e !== d && names(n, e));
+  // What the peer heard from this port, when the peer is managed too.
+  const fromHere = peer?.neighbors.filter((r) => r.protocols?.includes('cdp') && names(r, d));
+  const back = fromHere?.find((r) => isPort(iface, r.remotePort)) ?? (fromHere?.length === 1 ? fromHere[0] : undefined);
+  const peerIface = peer?.interfaces.find((i) => (back ? i.ifIndex === back.localIfIndex : isPort(i, n.remotePort)));
+  return { d, n, iface, peer, back, peerIface };
+}
+
+/** How the two ends of a link are named: by what was read of the peer when it is managed, else by what it announced. */
+function endNames({ n, iface, peer, peerIface }: HeardLink) {
+  return { localPort: iface?.name ?? n.localPort, remoteIp: peer?.ip ?? n.mgmtIp, remoteName: peer?.sysName ?? n.sysName, remotePort: peerIface?.name ?? n.remotePort };
+}
+
+/** The mismatch of one kind on a link, with a key that is the same from either end; undefined when the ends agree or one is not known. */
+function mismatchOn(kind: MismatchKind, link: HeardLink): { key: string; mismatch: LinkMismatch } | undefined {
+  const { d, n, iface, back, peerIface } = link;
+  const here = VALUE[kind]({ iface, announced: back });
+  const there = VALUE[kind]({ announced: n }) ?? VALUE[kind]({ iface: peerIface });
+  if (here === undefined || there === undefined || here === there) return undefined;
+  const { localPort, remoteIp, remoteName, remotePort } = endNames(link);
+  const a = `${d.ip}|${portKey(localPort)}`;
+  const b = `${remoteIp ?? hostKey(n.sysName)}|${portKey(remotePort)}`;
+  return {
+    key: `${kind}|${[a, b].sort().join('|')}`,
+    mismatch: {
+      kind,
+      local: { ip: d.ip, name: d.sysName, port: localPort, value: here },
+      remote: { ip: remoteIp, name: remoteName, port: remotePort, value: there },
+    },
+  };
+}
+
 export function findLinkMismatches(devices: GearDevice[]): LinkMismatch[] {
   const out: LinkMismatch[] = [];
   const seen = new Set<string>();
   for (const d of devices) {
     for (const n of d.neighbors) {
       if (!n.protocols?.includes('cdp')) continue;
-      const iface = d.interfaces.find((i) => i.ifIndex === n.localIfIndex);
-      const peer = devices.find((e) => e !== d && names(n, e));
-      // What the peer heard from this port, when the peer is managed too.
-      const fromHere = peer?.neighbors.filter((r) => r.protocols?.includes('cdp') && names(r, d));
-      const back = fromHere?.find((r) => isPort(iface, r.remotePort)) ?? (fromHere?.length === 1 ? fromHere[0] : undefined);
-      const peerIface = peer?.interfaces.find((i) => (back ? i.ifIndex === back.localIfIndex : isPort(i, n.remotePort)));
+      const link = heardLink(devices, d, n);
       for (const kind of ['nativeVlan', 'duplex'] as const) {
-        const here = VALUE[kind]({ iface, announced: back });
-        const there = VALUE[kind]({ announced: n }) ?? VALUE[kind]({ iface: peerIface });
-        if (here === undefined || there === undefined || here === there) continue;
-        const a = `${d.ip}|${portKey(iface?.name ?? n.localPort)}`;
-        const b = `${peer?.ip ?? n.mgmtIp ?? hostKey(n.sysName)}|${portKey(peerIface?.name ?? n.remotePort)}`;
-        const key = `${kind}|${[a, b].sort().join('|')}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({
-          kind,
-          local: { ip: d.ip, name: d.sysName, port: iface?.name ?? n.localPort, value: here },
-          remote: { ip: peer?.ip ?? n.mgmtIp, name: peer?.sysName ?? n.sysName, port: peerIface?.name ?? n.remotePort, value: there },
-        });
+        const found = mismatchOn(kind, link);
+        if (!found || seen.has(found.key)) continue;
+        seen.add(found.key);
+        out.push(found.mismatch);
       }
     }
   }

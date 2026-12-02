@@ -6,6 +6,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.23',
+    notes: [
+      'Switch port (Beta), a new tool in Diagnose for macOS and Windows: plug the computer’s wired port into a wall socket and it tells which switch and port the cable reaches, with its VLAN, voice VLAN, model, management address and the power on offer. It listens for the LLDP and CDP announcements of the switch, needs administrator rights, and says when other equipment sits in between.',
+      'Networks that were not scanned say how many devices the routers already see in them, and those are listed first. When a scan adds devices to the network shown, its switches and routers are read again without asking, so the switches of a management network scanned from that list are drawn on the map at once.',
+      'Fit shows the whole drawing, however large the network is.',
+      'Devices heard on the port a switch hangs from, together with the device above, are drawn on an unmanaged switch between the two. Two switches that only hear each other through the device between them are no longer joined by a cable.',
+      'A gateway that gives no default route is drawn with its way out when it holds a single private network nobody else is on. A link-local address (169.254.0.0/16) on a device that routes is no longer drawn as a network behind it.',
+    ],
+  },
+  {
     version: '0.5.22',
     notes: [
       'Redundant gateways: a router that holds a gateway address it shares with others (HSRP, VRRP, GLBP) says so on its card, with the address, the protocol and whether it answers for it. The shared address is no longer drawn as a device of its own.',

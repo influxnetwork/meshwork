@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.5.22-6366f1">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.5.23-6366f1">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-334155">
   <img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-16a34a">
   <img alt="Status" src="https://img.shields.io/badge/status-pre--1.0-f59e0b">
@@ -53,7 +53,7 @@ If it is useful to you, take it. If it gets something wrong on your equipment, a
 evidence (see *Contributing*) is the best way to make it better. It will keep improving one
 release at a time.
 
-## What it does today (0.5.22)
+## What it does today (0.5.23)
 
 ### Discover
 
@@ -134,8 +134,9 @@ The map is drawn automatically from scans and from switches and routers read ove
   leaves through another hangs from it. A firewall or modem that is not managed heads the map
   when the scan found it.
 - Networks the routers hold that were not scanned are listed beside the map with a **Scan**
-  button, which adds what is found to the same network. The computer running Meshwork is marked
-  "You are here".
+  button, which adds what is found to the same network. Each says how many devices the routers
+  already see in it, and after such a scan the switches found are read without asking. The
+  computer running Meshwork is marked "You are here".
 - A router or switch with several addresses appears once. Layer 3 switches are recognised.
 - Virtualisation hosts are drawn on their switch port with their virtual machines grouped under
   them.
@@ -158,6 +159,12 @@ The map is drawn automatically from scans and from switches and routers read ove
 - **DHCP server check (beta)**: lists every server that answers a DHCP Discover. With SNMP
   switches set up, it shows which switch port each extra server is plugged into and can show it
   on the map. When the computer's own DHCP client holds the port, the check runs as a relay.
+- **Switch port (beta)**: plug the computer's wired port into a wall socket or a patch cable and
+  it tells which switch and port the cable reaches, with the VLAN, voice VLAN, switch model,
+  management address and the power on offer. It listens for the LLDP and CDP announcements of
+  the switch, so it needs a managed switch that announces itself and administrator rights (the
+  system asks each time). It says when other equipment sits between the computer and the
+  switch. In the direct downloads for macOS and Windows.
 
 ### WiFi
 
@@ -193,8 +200,7 @@ the first scan.
 
 In short (details, and what is deliberately out of scope, in [ROADMAP.md](ROADMAP.md)):
 
-- **Next (0.5.22):** Wi-Fi extenders that rewrite client MAC addresses placed correctly on the
-  map, signed Windows installers, and the Mac App Store edition.
+- **Next (0.5.24):** signed Windows installers and the Mac App Store edition.
 - **0.6:** SNMPv3 (all security levels and protocols) and a public build pipeline.
 - **0.7:** VRFs, tunnels (GRE, IPsec, WireGuard, VXLAN) and link aggregation on the map.
 - **0.8:** a documented fingerprint rule format the community can contribute to, and a
@@ -298,13 +304,12 @@ development build is not signed, so on macOS 27 and later it reads fewer MAC add
 
 ```bash
 pnpm typecheck      # TypeScript, main + renderer
-pnpm test           # unit tests (Vitest), a few seconds
+pnpm lint           # code rules and size limits
+pnpm boundaries     # which folder may import which
 pnpm build          # production build into out/
-pnpm test:e2e       # launches the built app and scans the local subnet (Playwright)
 ```
 
-The tests need the `openssl` command on the path, to create a throwaway certificate for the
-HTTPS tests. macOS includes it; on Windows, run the tests from Git Bash or install OpenSSL.
+The automated tests are kept and run by the maintainers; they are not part of this repository.
 
 ### 5. Package installers
 
@@ -338,14 +343,15 @@ never committed. A fork should also use its own `appId` and product name (see *L
   workspace TypeScript version.
 - The app has three processes. `src/main` is the Electron main process. `src/scanner` is the
   scanner, in its own utility process. `src/renderer` is the React UI. They talk only through the
-  typed bridge in `src/preload`, and the types in `src/shared`.
+  typed bridge in `src/preload`, and the types in `src/shared`. What the main process and the
+  scanner both need for reaching the system (probes, targets, the interfaces of this computer) is
+  in `src/node`.
 - Logic that does not need Electron (map model, fingerprint engine, loop detection, parsers)
-  lives in `src/shared` or in pure modules, and is what the unit tests cover. Add tests there
-  first.
-- Device identification rules are data: `src/shared/fingerprint/rules/*.json`. Every rule needs a
-  case in `tests/fingerprint-rules.test.ts`; a test fails when one is missing.
-- User-facing changes need a line in `src/shared/release-notes.ts`; a test fails if the current
-  version has no notes.
+  lives in `src/shared` or in pure modules, with no screen and no call to the system in it.
+- Device identification rules are data: `src/shared/fingerprint/rules/*.json`. Every rule is
+  checked against a case of its own before it ships.
+- User-facing changes need a line in `src/shared/release-notes.ts` for the current
+  version.
 - To try the UI without a real network, `scripts/demo-network.ts` writes a fictional site into a
   fresh data folder:
   `npx tsx --tsconfig tsconfig.node.json scripts/demo-network.ts /tmp/meshwork-demo`, then
@@ -355,26 +361,32 @@ never committed. A fork should also use its own `appId` and product name (see *L
 
 Electron, React 19, TypeScript, electron-vite, Tailwind CSS v4, Radix UI, React Flow
 (`@xyflow/react`) for the map, Lucide icons, Zustand, SQLite (`node:sqlite`), net-snmp,
-electron-updater, Vitest and Playwright.
+electron-updater.
 
 ### Project layout
 
 ```
 src/
-  main/       main process: windows, menus, IPC, inventory (SQLite), SNMP, Diagnose, Wi-Fi,
-              updates, vendor database, PDF report
-  scanner/    network scanner and identify collectors, run in their own utility process
+  main/       main process: windows, menus, inventory (SQLite), SNMP, Diagnose, Switch port,
+              Wi-Fi, updates, PDF report; one module per group of requests from the UI (ipc/)
+  scanner/    network scanner, one module per phase of a scan, in its own utility process
+  node/       what main and scanner share for reaching the system: probes, targets, ports,
+              the interfaces of this computer, the vendor list
   preload/    typed bridge exposed to the UI as window.api
-  renderer/   React UI: Discover, Network Inventory, Map, Diagnose, WiFi, Settings
-  shared/     types and pure logic shared by every process: fingerprint engine and rules, map
-              gear model, loop detection, rogue DHCP, report model, release notes
+  renderer/   React UI, a folder per page: Discover, Network Inventory, Map, Diagnose, WiFi,
+              Settings
+  shared/     types and pure logic shared by every process: the map builder (topology/),
+              fingerprint engine and rules, Switch port decoding, loop detection, rogue DHCP,
+              report model, release notes
 native/macos/    native helpers: Wi-Fi (Swift) and, for the App Store build, ICMP and ARP (C)
 resources/       bundled MAC vendor database and licence texts
 build/           icons and entitlements
 scripts/         build, packaging and signing helpers
-tests/           unit tests (Vitest) and end-to-end tests (Playwright)
-docs/            logo and screenshots
+docs/            architecture, logo and screenshots
 ```
+
+What each folder is for, which may import which, and where to look when something is wrong
+are in [docs/architecture.md](docs/architecture.md).
 
 ## Contributing
 

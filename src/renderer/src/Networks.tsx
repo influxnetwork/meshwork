@@ -138,14 +138,153 @@ function NetworkCard({
   );
 }
 
+/** The card that stands for every network together. */
+function AllNetworksCard({ networks, assets, selected, onSelect }: { networks: number; assets: Asset[]; selected: boolean; onSelect: () => void }) {
+  const total = assets.length;
+  const atRisk = assets.filter((a) => a.risks.length).length;
+  return (
+    <div className="net-card all" role="listitem" aria-current={selected || undefined}>
+      <button className="net-hit" onClick={onSelect} aria-label="Show all networks" />
+      <div className="net-icon" style={{ background: 'var(--accent)' }}>
+        <Layers className="icon" />
+      </div>
+      <div className="net-body">
+        <div className="net-name">All networks</div>
+        <div className="net-cidr">
+          {networks} {networks === 1 ? 'network' : 'networks'}
+        </div>
+        <div className="net-meta">
+          <span>{total} devices</span>
+          {atRisk > 0 && <span className="net-risk">{atRisk} at risk</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The list of every network, with a search box, for the networks that have no card. Choosing one closes it. */
+function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (open: boolean) => void; counts: Map<string, Counts> }) {
+  const networks = useStore((s) => s.networks);
+  const filter = useStore((s) => s.networkFilter);
+  const setFilter = useStore((s) => s.setNetworkFilter);
+  const [moreQuery, setMoreQuery] = useState('');
+  const q = moreQuery.trim().toLowerCase();
+  const matches = networks.filter((n) => !q || n.name.toLowerCase().includes(q) || n.cidr.includes(q) || n.gatewayIp?.includes(q));
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setMoreQuery('');
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="scrim" />
+        <Dialog.Content className="dialog net-picker">
+          <Dialog.Title asChild>
+            <h2 style={{ margin: '0 0 4px' }}>All networks</h2>
+          </Dialog.Title>
+          <Dialog.Description asChild>
+            <p className="muted" style={{ margin: '0 0 12px' }}>
+              {networks.length} networks, most recently scanned first.
+            </p>
+          </Dialog.Description>
+          <label className="input">
+            <Search className="icon" />
+            <input
+              autoFocus
+              value={moreQuery}
+              placeholder="Search by name, subnet or router IP"
+              aria-label="Search networks"
+              onChange={(e) => setMoreQuery(e.target.value)}
+            />
+          </label>
+          <ul className="net-list">
+            {matches.map((n) => {
+              const c = counts.get(n.id) ?? { devices: 0, risks: 0 };
+              const Icon = isLocal(n) ? Router : Globe;
+              return (
+                <li key={n.id}>
+                  <button
+                    aria-current={filter === n.id || undefined}
+                    onClick={() => {
+                      setFilter(n.id);
+                      setOpen(false);
+                      setMoreQuery('');
+                    }}
+                  >
+                    <span className="net-icon sm" style={{ background: isLocal(n) ? 'var(--device-router)' : 'var(--device-server)' }}>
+                      <Icon className="icon" />
+                    </span>
+                    <span className="net-list-main">
+                      <span className="net-name">{n.name}</span>
+                      <span className="net-cidr mono">
+                        {n.cidr}
+                        {n.gatewayIp ? ` · router ${n.gatewayIp}` : ''}
+                      </span>
+                    </span>
+                    <span className="net-list-side">
+                      <span>
+                        {c.devices} devices
+                        {c.risks > 0 && <span className="net-risk"> · {c.risks} at risk</span>}
+                      </span>
+                      <span className="muted">{relativeTime(n.lastScanAt)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {matches.length === 0 && <li className="muted net-list-empty">No network matches “{moreQuery}”.</li>}
+          </ul>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Asks before a network is deleted with its devices and its history. `pending` is the network asked about, if any. */
+function DeleteNetworkDialog({ pending, devices, onClose }: { pending?: Network; devices: number; onClose: () => void }) {
+  const removeNetwork = useStore((s) => s.removeNetwork);
+  return (
+    <Dialog.Root open={!!pending} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="scrim" />
+        <Dialog.Content className="dialog">
+          <Dialog.Title asChild>
+            <h2 style={{ margin: '0 0 8px' }}>Delete {pending?.name}?</h2>
+          </Dialog.Title>
+          <Dialog.Description asChild>
+            <p>
+              This removes the network, its {devices} devices and its scan
+              history from this computer. Scanning it again adds it back.
+            </p>
+          </Dialog.Description>
+          <div className="row">
+            <Dialog.Close asChild>
+              <button className="btn">Cancel</button>
+            </Dialog.Close>
+            <button
+              className="btn danger"
+              onClick={() => {
+                if (pending) void removeNetwork(pending.id);
+                onClose();
+              }}
+            >
+              <Trash2 className="icon" /> Delete network
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 export function NetworkStrip({ assets }: { assets: Asset[] }) {
   const networks = useStore((s) => s.networks);
   const filter = useStore((s) => s.networkFilter);
   const setFilter = useStore((s) => s.setNetworkFilter);
-  const removeNetwork = useStore((s) => s.removeNetwork);
   const [pendingDelete, setPendingDelete] = useState<Network>();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [moreQuery, setMoreQuery] = useState('');
   const counts = useMemo(() => countByNetwork(assets), [assets]);
   const stripRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -161,30 +300,11 @@ export function NetworkStrip({ assets }: { assets: Asset[] }) {
   const selectedHidden = networks.find((n) => n.id === filter && !visible.includes(n));
   if (selectedHidden) visible[visible.length - 1] = selectedHidden;
   const hidden = networks.length - visible.length;
-  const q = moreQuery.trim().toLowerCase();
-  const matches = networks.filter((n) => !q || n.name.toLowerCase().includes(q) || n.cidr.includes(q) || n.gatewayIp?.includes(q));
-  const total = assets.length;
-  const atRisk = assets.filter((a) => a.risks.length).length;
 
   return (
     <>
       <div className="net-strip" role="list" aria-label="Networks" ref={stripRef}>
-        <div className="net-card all" role="listitem" aria-current={filter === 'all' || undefined}>
-          <button className="net-hit" onClick={() => setFilter('all')} aria-label="Show all networks" />
-          <div className="net-icon" style={{ background: 'var(--accent)' }}>
-            <Layers className="icon" />
-          </div>
-          <div className="net-body">
-            <div className="net-name">All networks</div>
-            <div className="net-cidr">
-              {networks.length} {networks.length === 1 ? 'network' : 'networks'}
-            </div>
-            <div className="net-meta">
-              <span>{total} devices</span>
-              {atRisk > 0 && <span className="net-risk">{atRisk} at risk</span>}
-            </div>
-          </div>
-        </div>
+        <AllNetworksCard networks={networks.length} assets={assets} selected={filter === 'all'} onSelect={() => setFilter('all')} />
         {visible.map((n) => (
           <div key={n.id} role="listitem" className="net-item">
             <NetworkCard
@@ -209,105 +329,9 @@ export function NetworkStrip({ assets }: { assets: Asset[] }) {
         )}
       </div>
 
-      <Dialog.Root
-        open={moreOpen}
-        onOpenChange={(o) => {
-          setMoreOpen(o);
-          if (!o) setMoreQuery('');
-        }}
-      >
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="dialog net-picker">
-            <Dialog.Title asChild>
-              <h2 style={{ margin: '0 0 4px' }}>All networks</h2>
-            </Dialog.Title>
-            <Dialog.Description asChild>
-              <p className="muted" style={{ margin: '0 0 12px' }}>
-                {networks.length} networks, most recently scanned first.
-              </p>
-            </Dialog.Description>
-            <label className="input">
-              <Search className="icon" />
-              <input
-                autoFocus
-                value={moreQuery}
-                placeholder="Search by name, subnet or router IP"
-                aria-label="Search networks"
-                onChange={(e) => setMoreQuery(e.target.value)}
-              />
-            </label>
-            <ul className="net-list">
-              {matches.map((n) => {
-                const c = counts.get(n.id) ?? { devices: 0, risks: 0 };
-                const Icon = isLocal(n) ? Router : Globe;
-                return (
-                  <li key={n.id}>
-                    <button
-                      aria-current={filter === n.id || undefined}
-                      onClick={() => {
-                        setFilter(n.id);
-                        setMoreOpen(false);
-                        setMoreQuery('');
-                      }}
-                    >
-                      <span className="net-icon sm" style={{ background: isLocal(n) ? 'var(--device-router)' : 'var(--device-server)' }}>
-                        <Icon className="icon" />
-                      </span>
-                      <span className="net-list-main">
-                        <span className="net-name">{n.name}</span>
-                        <span className="net-cidr mono">
-                          {n.cidr}
-                          {n.gatewayIp ? ` · router ${n.gatewayIp}` : ''}
-                        </span>
-                      </span>
-                      <span className="net-list-side">
-                        <span>
-                          {c.devices} devices
-                          {c.risks > 0 && <span className="net-risk"> · {c.risks} at risk</span>}
-                        </span>
-                        <span className="muted">{relativeTime(n.lastScanAt)}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              {matches.length === 0 && <li className="muted net-list-empty">No network matches “{moreQuery}”.</li>}
-            </ul>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <NetworkPicker open={moreOpen} setOpen={setMoreOpen} counts={counts} />
 
-      <Dialog.Root open={!!pendingDelete} onOpenChange={(o) => !o && setPendingDelete(undefined)}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="dialog">
-            <Dialog.Title asChild>
-              <h2 style={{ margin: '0 0 8px' }}>Delete {pendingDelete?.name}?</h2>
-            </Dialog.Title>
-            <Dialog.Description asChild>
-              <p>
-                This removes the network, its {pendingDelete ? (counts.get(pendingDelete.id)?.devices ?? 0) : 0} devices and its scan
-                history from this computer. Scanning it again adds it back.
-              </p>
-            </Dialog.Description>
-            <div className="row">
-              <Dialog.Close asChild>
-                <button className="btn">Cancel</button>
-              </Dialog.Close>
-              <button
-                className="btn danger"
-                onClick={() => {
-                  if (pendingDelete) void removeNetwork(pendingDelete.id);
-                  setPendingDelete(undefined);
-                }}
-              >
-                <Trash2 className="icon" /> Delete network
-              </button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <DeleteNetworkDialog pending={pendingDelete} devices={pendingDelete ? (counts.get(pendingDelete.id)?.devices ?? 0) : 0} onClose={() => setPendingDelete(undefined)} />
     </>
   );
 }

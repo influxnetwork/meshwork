@@ -101,31 +101,39 @@ export function fromHelper(report: HelperReport): {
   return {
     location: locationOf(report.location),
     poweredOn: !!c?.poweredOn,
-    connection: connected
-      ? {
-          interface: c.interface,
-          ssid: c.ssid ?? undefined,
-          bssid,
-          rssi,
-          noise: c.noise || undefined,
-          channel: channelOf(c.channel),
-          txRateMbps: c.txRateMbps || undefined,
-          phy: c.phy ?? undefined,
-          generation: generationOf(c.phy ?? undefined),
-          security: c.security ?? undefined,
-        }
-      : undefined,
-    networks: report.networks.map((n) => ({
-      ssid: n.ssid || undefined,
-      bssid: normalizeBssid(n.bssid),
-      rssi: n.rssi,
-      noise: n.noise || undefined,
-      channel: channelOf(n.channel),
-      security: n.security,
-      phy: n.phy,
-      generation: generationOf(n.phy),
-    })),
+    connection: connected ? helperConnection(c, bssid, rssi) : undefined,
+    networks: report.networks.map(helperNetwork),
     error: report.error ?? undefined,
+  };
+}
+
+/** The connection the helper reports, with the address and the signal worked out for it. */
+function helperConnection(c: NonNullable<HelperReport['connection']>, bssid: string | undefined, rssi: number): WifiConnection {
+  return {
+    interface: c.interface,
+    ssid: c.ssid ?? undefined,
+    bssid,
+    rssi,
+    noise: c.noise || undefined,
+    channel: channelOf(c.channel),
+    txRateMbps: c.txRateMbps || undefined,
+    phy: c.phy ?? undefined,
+    generation: generationOf(c.phy ?? undefined),
+    security: c.security ?? undefined,
+  };
+}
+
+/** One access point the helper lists. */
+function helperNetwork(n: HelperReport['networks'][number]): WifiNetwork {
+  return {
+    ssid: n.ssid || undefined,
+    bssid: normalizeBssid(n.bssid),
+    rssi: n.rssi,
+    noise: n.noise || undefined,
+    channel: channelOf(n.channel),
+    security: n.security,
+    phy: n.phy,
+    generation: generationOf(n.phy),
   };
 }
 
@@ -193,63 +201,90 @@ export function parseNetshNetworks(out: string): WifiNetwork[] {
       if (!auth && /WPA|Open|Abierta|Ouvert|Offen|Aberta|OWE/i.test(value)) auth = value;
       continue;
     }
-    const pct = /^(\d{1,3})\s*%$/.exec(value);
-    if (pct && current.rssi === -100) current.rssi = percentToDbm(Number(pct[1]));
-    else if (/^802\.11/i.test(value)) current.phy = radioPhy(value);
-    else if (/GHz/i.test(value)) {
-      current.channel = { number: current.channel?.number ?? 0, band: bandOf(value) };
-      afterBand = true;
-    } else if (/^\d{1,3}$/.test(value) && (afterBand || !current.channel)) {
-      // The first plain number after the band line is the channel; later ones are load statistics.
-      current.channel = { number: Number(value), band: current.channel?.band };
-      afterBand = false;
-    }
+    afterBand = readAccessPointLine(current, value, afterBand);
   }
   flush();
   return networks;
 }
 
+/**
+ * Notes on an access point what one of its lines tells: its signal, its radio type, its band or
+ * its channel. Returns whether the line was the band line, after which the channel comes.
+ */
+function readAccessPointLine(current: WifiNetwork, value: string, afterBand: boolean): boolean {
+  const pct = /^(\d{1,3})\s*%$/.exec(value);
+  if (pct && current.rssi === -100) current.rssi = percentToDbm(Number(pct[1]));
+  else if (/^802\.11/i.test(value)) current.phy = radioPhy(value);
+  else if (/GHz/i.test(value)) {
+    current.channel = { number: current.channel?.number ?? 0, band: bandOf(value) };
+    return true;
+  } else if (/^\d{1,3}$/.test(value) && (afterBand || !current.channel)) {
+    // The first plain number after the band line is the channel; later ones are load statistics.
+    current.channel = { number: Number(value), band: current.channel?.band };
+    return false;
+  }
+  return afterBand;
+}
+
+/** What is read of the current connection as its lines go by. */
+interface InterfaceLines {
+  iface?: string;
+  ssid?: string;
+  bssid?: string;
+  rssi?: number;
+  phy?: string;
+  security?: string;
+  channel?: WifiChannel;
+  /** True after the band line, until the channel is read. */
+  afterBand: boolean;
+  rates: number[];
+}
+
+/** Notes the name of the network, the address of the access point or the name of the interface; false when the line tells none of them. */
+function readIdentityLine(s: InterfaceLines, key: string, value: string): boolean {
+  if (/^SSID$/i.test(key)) s.ssid = value || undefined;
+  else if (/^(AP )?BSSID$/i.test(key)) s.bssid = normalizeBssid(value);
+  else if (!s.iface && /^(Name|Nombre|Nom)$/i.test(key)) s.iface = value;
+  else return false;
+  return true;
+}
+
+/** Notes what a line tells of the radio: the signal, the radio type, the security, the band, a rate or the channel. */
+function readRadioLine(s: InterfaceLines, key: string, value: string): void {
+  if (/^\d{1,3}\s*%$/.test(value)) s.rssi = percentToDbm(Number.parseInt(value, 10));
+  else if (/^802\.11/i.test(value)) s.phy = radioPhy(value)[0];
+  else if (!s.security && /WPA|Open|Abierta|OWE/i.test(value)) s.security = securityOf(value)[0];
+  else if (/GHz/i.test(value)) {
+    s.channel = { number: 0, band: bandOf(value) };
+    s.afterBand = true;
+  } else if (/\(Mbps\)/i.test(key) && /^[\d.]+$/.test(value)) s.rates.push(Number(value));
+  else if (s.afterBand && s.channel && /^\d{1,3}$/.test(value)) {
+    s.channel.number = Number(value);
+    s.afterBand = false;
+  }
+}
+
 /** Parses `netsh wlan show interfaces`: the current connection, or undefined when not connected. */
 export function parseNetshInterface(out: string): WifiConnection | undefined {
-  let iface: string | undefined;
-  let ssid: string | undefined;
-  let bssid: string | undefined;
-  let rssi: number | undefined;
-  let phy: string | undefined;
-  let security: string | undefined;
-  let channel: WifiChannel | undefined;
-  let afterBand = false;
-  const rates: number[] = [];
+  const s: InterfaceLines = { afterBand: false, rates: [] };
   for (const line of out.split(/\r?\n/)) {
     const kv = keyValue(line);
     if (!kv) continue;
     const [key, value] = kv;
-    if (/^SSID$/i.test(key)) ssid = value || undefined;
-    else if (/^(AP )?BSSID$/i.test(key)) bssid = normalizeBssid(value);
-    else if (!iface && /^(Name|Nombre|Nom)$/i.test(key)) iface = value;
-    else if (/^\d{1,3}\s*%$/.test(value)) rssi = percentToDbm(Number.parseInt(value, 10));
-    else if (/^802\.11/i.test(value)) phy = radioPhy(value)[0];
-    else if (!security && /WPA|Open|Abierta|OWE/i.test(value)) security = securityOf(value)[0];
-    else if (/GHz/i.test(value)) {
-      channel = { number: 0, band: bandOf(value) };
-      afterBand = true;
-    } else if (/\(Mbps\)/i.test(key) && /^[\d.]+$/.test(value)) rates.push(Number(value));
-    else if (afterBand && channel && /^\d{1,3}$/.test(value)) {
-      channel.number = Number(value);
-      afterBand = false;
-    }
+    if (!readIdentityLine(s, key, value)) readRadioLine(s, key, value);
   }
+  const { ssid, rssi, channel, rates, phy } = s;
   if (!ssid || rssi === undefined) return undefined;
   return {
-    interface: iface ?? 'Wi-Fi',
+    interface: s.iface ?? 'Wi-Fi',
     ssid,
-    bssid,
+    bssid: s.bssid,
     rssi,
     channel: channel?.number ? channel : undefined,
     txRateMbps: rates.length ? Math.max(...rates) : undefined,
     phy,
     generation: generationOf(phy),
-    security,
+    security: s.security,
   };
 }
 

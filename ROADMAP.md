@@ -7,7 +7,7 @@ something more urgent.
 Meshwork is a tool for on-site work: it reads a network, explains it and documents it. That
 decides what goes on this list and what stays off it.
 
-## Next: 0.5.23
+## Next: 0.5.24
 
 - **Signed Windows installers**, so Windows no longer warns on first run.
 - **Mac App Store edition** (sandboxed, universal binary) alongside the direct download; it is
@@ -19,8 +19,8 @@ decides what goes on this list and what stays off it.
   with MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512; privacy with DES, AES-128 and both
   AES-256 key-extension variants. Engine ID discovery, and clear messages for each v3 error
   (unknown user, wrong digest, decryption failure, time window). v2c stays available.
-- **Public build pipeline**: every pull request builds and runs the test suite on macOS and
-  Windows.
+- **Public build pipeline**: every pull request builds on macOS and Windows and runs the type, lint
+  and layer checks.
 
 ## 0.7: the logical layer on the map
 
@@ -33,7 +33,7 @@ decides what goes on this list and what stays off it.
 ## 0.8: identification the community can extend
 
 - **Documented fingerprint rule format**, with a way to contribute a rule together with the
-  **Copy details** evidence that justifies it. Each rule carries its own test.
+  **Copy details** evidence that justifies it. Each rule carries the case that proves it.
 - **Reference topologies**: a regression suite of reference networks (loops and rings,
   VLAN trunks, router-on-a-stick, redundant gateways, remote networks over VPN, rogue DHCP).
   Each has its expected map, and every release must draw them unchanged.

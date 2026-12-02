@@ -82,21 +82,24 @@ export interface ServiceTarget {
   label: string;
 }
 
+/** A service typed as a web address; undefined when it is not a valid one. */
+function webTarget(raw: string): ServiceTarget | undefined {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (!isTraceTarget(host)) return undefined;
+    const port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
+    return { host, port, url: u.toString(), label: raw };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads a service target; undefined when the text is not one. Plain hosts are checked on port 443. */
 export function parseServiceTarget(text: string): ServiceTarget | undefined {
   const raw = text.trim();
   if (!raw || raw.length > 300) return undefined;
-  if (/^https?:\/\//i.test(raw)) {
-    try {
-      const u = new URL(raw);
-      const host = u.hostname.replace(/^\[|\]$/g, '');
-      if (!isTraceTarget(host)) return undefined;
-      const port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
-      return { host, port, url: u.toString(), label: raw };
-    } catch {
-      return undefined;
-    }
-  }
+  if (/^https?:\/\//i.test(raw)) return webTarget(raw);
   const m = /^([^:\s/]+)(?::(\d{1,5}))?$/.exec(raw);
   if (!m || !isTraceTarget(m[1] as string)) return undefined;
   const port = m[2] ? Number(m[2]) : 443;
@@ -313,7 +316,12 @@ export function parseMacTraceLine(line: string, previous?: TraceHop): TraceHop |
   const hop: TraceHop = head
     ? { n: Number(head[1]), others: [], times: [], flags: [] }
     : { ...(previous as TraceHop), others: [...(previous as TraceHop).others], times: [...(previous as TraceHop).times], flags: [...(previous as TraceHop).flags] };
-  const tokens = (head ? (head[2] as string) : (cont as string)).split(/\s+/);
+  readHopTokens(hop, (head ? (head[2] as string) : (cont as string)).split(/\s+/));
+  return hop;
+}
+
+/** Adds to a hop what the words of a line tell: the addresses that answered, the times ("12.3 ms"), the lost probes ("*") and the flags ("!N"). */
+function readHopTokens(hop: TraceHop, tokens: string[]): void {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] as string;
     if (IPV4.test(t)) {
@@ -325,7 +333,6 @@ export function parseMacTraceLine(line: string, previous?: TraceHop): TraceHop |
       i++;
     } else if (/^!\w*$/.test(t)) hop.flags.push(t);
   }
-  return hop;
 }
 
 /**

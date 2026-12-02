@@ -15,5 +15,5 @@
     "baseUrl": ".",
     "paths": { "@shared/*": ["src/shared/*"] }
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/scanner/**/*", "src/shared/**/*", "src/renderer/src/wifi-model.ts", "src/renderer/src/map-model.ts", "tests/**/*", "vitest.config.ts"]
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/scanner/**/*", "src/node/**/*", "src/shared/**/*", "src/renderer/src/wifi-model.ts", "src/renderer/src/map-model.ts", "tests/**/*", "vitest.config.ts"]
 }

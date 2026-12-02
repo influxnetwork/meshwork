@@ -19,6 +19,28 @@ function sameDevice(a: GearDevice, b: GearDevice): boolean {
 /** The addresses a reading lists as the device's own, in a fixed order. */
 const listed = (d: GearDevice): string[] => (d.addresses ?? []).map((a) => a.ip).filter((ip) => !placeholder(ip)).sort();
 
+/** The readings kept so far: in order, by each address they hold, and by the whole list of addresses of each. */
+interface Kept {
+  out: GearDevice[];
+  owner: Map<string, GearDevice>;
+  bySet: Map<string, GearDevice>;
+}
+
+/** The reading already kept that shows the same device as `d`: the holder of its address, else the one that lists the same addresses (`key`). */
+function earlierReading(kept: Kept, d: GearDevice, key: string | undefined): GearDevice | undefined {
+  const holder = kept.owner.get(d.ip);
+  const twin = key !== undefined ? kept.bySet.get(key) : undefined;
+  return holder && sameDevice(holder, d) ? holder : twin && sameDevice(twin, d) ? twin : undefined;
+}
+
+/** Gives a reading that was kept another address, wherever it is held. */
+function readdress(kept: Kept, same: GearDevice, ip: string): void {
+  const moved = { ...same, ip };
+  kept.out[kept.out.indexOf(same)] = moved;
+  for (const [held, o] of kept.owner) if (o === same) kept.owner.set(held, moved);
+  for (const [k, o] of kept.bySet) if (o === same) kept.bySet.set(k, moved);
+}
+
 /**
  * One reading per device: a reading taken on an address that an earlier reading lists as one of
  * its own is the same device, and is left out, unless the two readings show different devices (a
@@ -29,22 +51,14 @@ const listed = (d: GearDevice): string[] => (d.addresses ?? []).map((a) => a.ip)
  * reading kept is given that address. Order is kept.
  */
 export function uniqueGear(devices: GearDevice[]): GearDevice[] {
-  const owner = new Map<string, GearDevice>();
-  const bySet = new Map<string, GearDevice>();
-  const out: GearDevice[] = [];
+  const kept: Kept = { out: [], owner: new Map(), bySet: new Map() };
+  const { out, owner, bySet } = kept;
   for (const d of devices) {
     const own = listed(d);
     const key = own.join(',');
-    const holder = owner.get(d.ip);
-    const twin = own.length ? bySet.get(key) : undefined;
-    const same = holder && sameDevice(holder, d) ? holder : twin && sameDevice(twin, d) ? twin : undefined;
+    const same = earlierReading(kept, d, own.length ? key : undefined);
     if (same) {
-      if (!listed(same).includes(same.ip) && own.includes(d.ip)) {
-        const moved = { ...same, ip: d.ip };
-        out[out.indexOf(same)] = moved;
-        for (const [ip, o] of owner) if (o === same) owner.set(ip, moved);
-        for (const [k, o] of bySet) if (o === same) bySet.set(k, moved);
-      }
+      if (!listed(same).includes(same.ip) && own.includes(d.ip)) readdress(kept, same, d.ip);
       continue;
     }
     out.push(d);

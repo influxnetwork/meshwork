@@ -9,21 +9,13 @@ import { Eye, FileDown, ImagePlus, Trash2 } from 'lucide-react';
 import type { Asset, GearSnapshot, Network, Severity } from '@shared/types';
 import { findLoops } from '@shared/loops';
 import { findLinkMismatches } from '@shared/link-mismatch';
-import {
-  buildReportHtml,
-  inCidr,
-  printedSections,
-  reportFindings,
-  type ReportBranding,
-  type ReportData,
-  type ReportOptions,
-  type ReportSection,
-} from '@shared/report';
+import { buildReportHtml, printedSections, reportFindings, type ReportBranding, type ReportData, type ReportOptions, type ReportSection } from '@shared/report';
 import sansFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline';
 import monoFont from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?inline';
 import { cleanError, useStore } from './store';
 import { displayName } from './ui';
-import { connectivityForReport } from './Diagnose';
+import { connectivityForReport } from './diagnose/state';
+import { inCidr, ipv4Number } from '@shared/net/ipv4';
 
 const BRANDING_KEY = 'report-branding';
 const OPTIONS_KEY = 'report-options';
@@ -187,12 +179,137 @@ const SECTIONS: { id: ReportSection; label: string }[] = [
 ];
 
 const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
-const ipKey = (ip: string) => ip.split('.').reduce((acc, o) => acc * 256 + (Number(o) || 0), 0);
 
 export interface MapCapture {
   dataUrl: string;
   width: number;
   height: number;
+}
+
+/** The devices of a network as the report lists them: by address, each with its worst risk. */
+function reportDevices(members: Asset[]): ReportData['devices'] {
+  return [...members]
+    .sort((a, b) => ipv4Number(a.ip) - ipv4Number(b.ip))
+    .map((a) => ({
+      name: displayName(a),
+      ip: a.ip,
+      mac: a.mac,
+      vendor: a.vendor,
+      type: a.type,
+      ports: a.ports.length,
+      risks: a.risks.length,
+      worst: a.risks.length ? [...a.risks].sort((x, y) => SEVERITY_RANK[x.severity] - SEVERITY_RANK[y.severity])[0]?.severity : undefined,
+    }));
+}
+
+/** The name of the file of a report, without its ending: the title made safe for a file name, and the local date, the one on the cover. */
+function reportFileBase(title: string): string {
+  const safe = title.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return `${safe}-report-${day}`;
+}
+
+/** The name of the site and the summary for the cover. */
+function ReportFields({ title, setTitle, summary, setSummary }: { title: string; setTitle: (t: string) => void; summary: string; setSummary: (s: string) => void }) {
+  return (
+    <>
+      <label className="rp-label">
+        Site name
+        <span className="input">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} />
+        </span>
+      </label>
+      <label className="rp-label">
+        <span>
+          Summary for the cover <span className="muted">(optional)</span>
+        </span>
+        <textarea
+          className="rp-text"
+          rows={4}
+          value={summary}
+          placeholder="What you did on this visit and what the client should do next. Leave empty for a summary written from the findings."
+          onChange={(e) => setSummary(e.target.value)}
+        />
+      </label>
+    </>
+  );
+}
+
+/** The sections a report can have, each with a tick and a note of what it would hold. */
+function SectionChoice({ sections, note, hasCheck, toggle }: { sections: ReportSection[]; note: Partial<Record<ReportSection, string>>; hasCheck: boolean; toggle: (id: ReportSection) => void }) {
+  return (
+    <ul className="rp-sections">
+      {SECTIONS.map((s) => {
+        const disabled = s.id === 'connectivity' && !hasCheck;
+        return (
+          <li key={s.id}>
+            <label className="map-check">
+              <input type="checkbox" checked={sections.includes(s.id)} disabled={disabled} onChange={() => toggle(s.id)} /> {s.label}
+            </label>
+            {note[s.id] && <span className="muted">{note[s.id]}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** How the map is printed, and on which paper. `mapOn` is false when the map section is left out. */
+function PrintChoices({ opts, updateOpts, mapOn }: { opts: SavedOptions; updateOpts: (patch: Partial<SavedOptions>) => void; mapOn: boolean }) {
+  return (
+    <>
+      <h4 className="rp-h">Network map</h4>
+      <div className="rp-opt">
+        <span>Show</span>
+        <span className="seg" role="group" aria-label="Map view">
+          {(['infrastructure', 'topology'] as const).map((v) => (
+            <button key={v} aria-pressed={opts.mapView === v} disabled={!mapOn} onClick={() => updateOpts({ mapView: v })}>
+              {v === 'topology' ? 'Every device' : 'Network gear'}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="rp-opt">
+        <span>Orientation</span>
+        <span className="seg" role="group" aria-label="Map orientation">
+          {(['auto', 'portrait', 'landscape'] as const).map((v) => (
+            <button key={v} aria-pressed={opts.mapOrientation === v} disabled={!mapOn} onClick={() => updateOpts({ mapOrientation: v })}>
+              {v === 'auto' ? 'Auto' : v === 'portrait' ? 'Portrait' : 'Landscape'}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="rp-opt">
+        <span>Paper</span>
+        <span className="seg" role="group" aria-label="Paper size">
+          {(['letter', 'a4'] as const).map((v) => (
+            <button key={v} aria-pressed={opts.paper === v} onClick={() => updateOpts({ paper: v })}>
+              {v === 'a4' ? 'A4' : 'Letter'}
+            </button>
+          ))}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** How many sections will be printed, and the buttons that close the dialog, preview the report or save it. */
+function ReportButtons({ count, busy, make }: { count: number; busy?: 'preview' | 'save'; make: (mode: 'preview' | 'save') => Promise<void> }) {
+  return (
+    <div className="row">
+      <span className="muted rp-count">{count ? `${count} ${count === 1 ? 'section' : 'sections'}` : 'Choose at least one section'}</span>
+      <Dialog.Close asChild>
+        <button className="btn">Close</button>
+      </Dialog.Close>
+      <button className="btn" disabled={!!busy || !count} onClick={() => void make('preview')}>
+        <Eye className="icon" /> {busy === 'preview' ? 'Making…' : 'Preview'}
+      </button>
+      <button className="btn primary" disabled={!!busy || !count} onClick={() => void make('save')}>
+        <FileDown className="icon" /> {busy === 'save' ? 'Making…' : 'Save PDF'}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -248,7 +365,7 @@ export function ReportDialog({
   }, [open, network.cidr]);
   const loops = useMemo(() => findLoops(gear?.networkId === network.id ? gear.devices : []), [gear, network.id]);
   const mismatches = useMemo(() => findLinkMismatches(gear?.networkId === network.id ? gear.devices : []), [gear, network.id]);
-  const findings = useMemo(() => reportFindings(members, displayName, loops, connectivity?.checks, mismatches), [members, loops, connectivity, mismatches]);
+  const findings = useMemo(() => reportFindings(members, displayName, { loops, checks: connectivity?.checks, mismatches }), [members, loops, connectivity, mismatches]);
   const sections = connectivity ? opts.sections : opts.sections.filter((s) => s !== 'connectivity');
 
   const note: Partial<Record<ReportSection, string>> = {
@@ -262,18 +379,7 @@ export function ReportDialog({
     try {
       localStorage.setItem(summaryKey(network.id), summary);
       const map = sections.includes('map') ? await captureMap(opts.mapView) : undefined;
-      const devices = [...members]
-        .sort((a, b) => ipKey(a.ip) - ipKey(b.ip))
-        .map((a) => ({
-          name: displayName(a),
-          ip: a.ip,
-          mac: a.mac,
-          vendor: a.vendor,
-          type: a.type,
-          ports: a.ports.length,
-          risks: a.risks.length,
-          worst: a.risks.length ? [...a.risks].sort((x, y) => SEVERITY_RANK[x.severity] - SEVERITY_RANK[y.severity])[0]?.severity : undefined,
-        }));
+      const devices = reportDevices(members);
       const data: ReportData = {
         title: title.trim() || network.name,
         cidr: network.cidr,
@@ -289,11 +395,7 @@ export function ReportDialog({
         fonts: { sans: sansFont, mono: monoFont },
       };
       const html = buildReportHtml(data, { sections, paper: opts.paper, mapOrientation: opts.mapOrientation, summary });
-      const safe = data.title.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'site';
-      // The file is named by the local date, the one on the cover.
-      const now = new Date();
-      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const path = await window.api.report.pdf(html, `${safe}-report-${day}`, mode);
+      const path = await window.api.report.pdf(html, reportFileBase(data.title), mode);
       if (path && mode === 'save') {
         toast('success', `Saved the report to ${path}`);
         void window.api.report.show(path);
@@ -325,85 +427,15 @@ export function ReportDialog({
               <h4 className="rp-h">Branding</h4>
               <BrandingFields value={branding} onChange={changeBranding} />
               <h4 className="rp-h">Report</h4>
-              <label className="rp-label">
-                Site name
-                <span className="input">
-                  <input value={title} onChange={(e) => setTitle(e.target.value)} />
-                </span>
-              </label>
-              <label className="rp-label">
-                <span>
-                  Summary for the cover <span className="muted">(optional)</span>
-                </span>
-                <textarea
-                  className="rp-text"
-                  rows={4}
-                  value={summary}
-                  placeholder="What you did on this visit and what the client should do next. Leave empty for a summary written from the findings."
-                  onChange={(e) => setSummary(e.target.value)}
-                />
-              </label>
+              <ReportFields title={title} setTitle={setTitle} summary={summary} setSummary={setSummary} />
             </div>
             <div>
               <h4 className="rp-h">Sections</h4>
-              <ul className="rp-sections">
-                {SECTIONS.map((s) => {
-                  const disabled = s.id === 'connectivity' && !connectivity;
-                  return (
-                    <li key={s.id}>
-                      <label className="map-check">
-                        <input type="checkbox" checked={sections.includes(s.id)} disabled={disabled} onChange={() => toggle(s.id)} /> {s.label}
-                      </label>
-                      {note[s.id] && <span className="muted">{note[s.id]}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-              <h4 className="rp-h">Network map</h4>
-              <div className="rp-opt">
-                <span>Show</span>
-                <span className="seg" role="group" aria-label="Map view">
-                  {(['infrastructure', 'topology'] as const).map((v) => (
-                    <button key={v} aria-pressed={opts.mapView === v} disabled={!mapOn} onClick={() => updateOpts({ mapView: v })}>
-                      {v === 'topology' ? 'Every device' : 'Network gear'}
-                    </button>
-                  ))}
-                </span>
-              </div>
-              <div className="rp-opt">
-                <span>Orientation</span>
-                <span className="seg" role="group" aria-label="Map orientation">
-                  {(['auto', 'portrait', 'landscape'] as const).map((v) => (
-                    <button key={v} aria-pressed={opts.mapOrientation === v} disabled={!mapOn} onClick={() => updateOpts({ mapOrientation: v })}>
-                      {v === 'auto' ? 'Auto' : v === 'portrait' ? 'Portrait' : 'Landscape'}
-                    </button>
-                  ))}
-                </span>
-              </div>
-              <div className="rp-opt">
-                <span>Paper</span>
-                <span className="seg" role="group" aria-label="Paper size">
-                  {(['letter', 'a4'] as const).map((v) => (
-                    <button key={v} aria-pressed={opts.paper === v} onClick={() => updateOpts({ paper: v })}>
-                      {v === 'a4' ? 'A4' : 'Letter'}
-                    </button>
-                  ))}
-                </span>
-              </div>
+              <SectionChoice sections={sections} note={note} hasCheck={!!connectivity} toggle={toggle} />
+              <PrintChoices opts={opts} updateOpts={updateOpts} mapOn={mapOn} />
             </div>
           </div>
-          <div className="row">
-            <span className="muted rp-count">{printed.length ? `${printed.length} ${printed.length === 1 ? 'section' : 'sections'}` : 'Choose at least one section'}</span>
-            <Dialog.Close asChild>
-              <button className="btn">Close</button>
-            </Dialog.Close>
-            <button className="btn" disabled={!!busy || !printed.length} onClick={() => void make('preview')}>
-              <Eye className="icon" /> {busy === 'preview' ? 'Making…' : 'Preview'}
-            </button>
-            <button className="btn primary" disabled={!!busy || !printed.length} onClick={() => void make('save')}>
-              <FileDown className="icon" /> {busy === 'save' ? 'Making…' : 'Save PDF'}
-            </button>
-          </div>
+          <ReportButtons count={printed.length} busy={busy} make={make} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

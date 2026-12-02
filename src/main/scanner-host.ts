@@ -5,10 +5,10 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ScanEvent, ScanSettings } from '@shared/types';
+import type { ScanEvent, ScanSettings, ScanSummary } from '@shared/types';
 import type { Inventory } from './inventory';
 import { vendorDbPath } from './vendors';
-import { readArpTable, readNeighbors6 } from '../scanner/probes';
+import { readArpTable, readNeighbors6 } from '../node/probes';
 
 type WorkerMessage = ScanEvent | { type: 'arp-request'; requestId: number } | { type: 'ndp-request'; requestId: number };
 
@@ -75,70 +75,88 @@ export class ScannerHost {
 
   private handle(event: ScanEvent) {
     switch (event.type) {
-      case 'network-identity': {
-        if (this.discarded.has(event.runId)) return;
-        // A scan run into a network adds its ranges to it instead of being matched by them.
-        const into = this.runInto.get(event.runId);
-        this.runInto.delete(event.runId);
-        if (into) this.runRanges.set(event.runId, event.identity.cidr);
-        const network = (into ? this.inventory.extendNetwork(into, event.identity.cidr) : undefined) ?? this.inventory.resolveNetwork(event.identity);
-        this.runNetwork.set(event.runId, network.id);
-        this.send({ type: 'network', runId: event.runId, network });
-        return;
-      }
-      case 'host': {
-        // Hosts still arriving from a discarded run have no network to be saved to.
-        if (this.discarded.has(event.runId)) return;
-        const networkId = this.runNetwork.get(event.runId) ?? this.fallbackNetwork(event.runId);
-        const asset = this.inventory.upsert(event.host, event.runId, networkId);
-        this.send({ type: 'asset', asset });
-        return;
-      }
-      case 'done': {
-        if (this.discarded.delete(event.summary.runId)) {
-          // Nothing of a discarded run is kept: no devices, no network and no history entry.
-          const runId = event.summary.runId;
-          this.runNetwork.delete(runId);
-          this.runInto.delete(runId);
-          this.runRanges.delete(runId);
-          this.active.delete(runId);
-          this.send({ type: 'done', summary: { ...event.summary, networkId: undefined, newAssets: 0, discarded: true } });
-          return;
-        }
-        const summary = {
-          ...event.summary,
-          networkId: this.runNetwork.get(event.summary.runId),
-          newAssets: this.inventory.countNew(event.summary.runId),
-        };
-        this.runNetwork.delete(summary.runId);
-        this.runInto.delete(summary.runId);
-        // A scan that found nothing on a network with no devices does not leave an empty network behind.
-        if (summary.networkId && summary.live === 0 && this.inventory.removeNetworkIfEmpty(summary.networkId)) {
-          this.send({ type: 'network-removed', networkId: summary.networkId });
-          summary.networkId = undefined;
-        }
-        // A scan run into a network that reached its end covered its ranges, whoever answered: the
-        // network remembers them. One that was cancelled did not cover them.
-        const ranges = this.runRanges.get(summary.runId);
-        this.runRanges.delete(summary.runId);
-        const covered = ranges && summary.networkId && summary.status === 'done' ? this.inventory.rememberScanned(summary.networkId, ranges) : undefined;
-        if (covered) this.send({ type: 'network', runId: summary.runId, network: covered });
-        this.inventory.recordRun(summary);
-        this.active.delete(summary.runId);
-        this.send({ type: 'done', summary });
-        return;
-      }
+      case 'network-identity':
+        return this.onIdentity(event);
+      case 'host':
+        return this.onHost(event);
+      case 'done':
+        return this.discarded.delete(event.summary.runId) ? this.onDiscardedDone(event.summary) : this.onDone(event.summary);
       case 'error':
-        this.discarded.delete(event.runId);
-        this.active.delete(event.runId);
-        this.runNetwork.delete(event.runId);
-        this.runInto.delete(event.runId);
-        this.runRanges.delete(event.runId);
+        this.forget(event.runId);
         this.send(event);
         return;
+      case 'progress':
+      case 'network':
+      case 'asset':
+      case 'network-removed':
       default:
         this.send(event);
     }
+  }
+
+  /** Drops everything kept about a run. */
+  private forget(runId: string) {
+    this.discarded.delete(runId);
+    this.active.delete(runId);
+    this.runNetwork.delete(runId);
+    this.runInto.delete(runId);
+    this.runRanges.delete(runId);
+  }
+
+  /** The scanner named the network it is on: the run is tied to a network of the inventory. */
+  private onIdentity(event: Extract<ScanEvent, { type: 'network-identity' }>) {
+    if (this.discarded.has(event.runId)) return;
+    // A scan run into a network adds its ranges to it instead of being matched by them.
+    const into = this.runInto.get(event.runId);
+    this.runInto.delete(event.runId);
+    if (into) this.runRanges.set(event.runId, event.identity.cidr);
+    const network = (into ? this.inventory.extendNetwork(into, event.identity.cidr) : undefined) ?? this.inventory.resolveNetwork(event.identity);
+    this.runNetwork.set(event.runId, network.id);
+    this.send({ type: 'network', runId: event.runId, network });
+  }
+
+  /** A device was found: it is saved to the network of its run. */
+  private onHost(event: Extract<ScanEvent, { type: 'host' }>) {
+    // Hosts still arriving from a discarded run have no network to be saved to.
+    if (this.discarded.has(event.runId)) return;
+    const networkId = this.runNetwork.get(event.runId) ?? this.fallbackNetwork(event.runId);
+    const asset = this.inventory.upsert(event.host, event.runId, networkId);
+    this.send({ type: 'asset', asset });
+  }
+
+  /** The end of a discarded run. Nothing of it is kept: no devices, no network and no history entry. */
+  private onDiscardedDone(ended: ScanSummary) {
+    const runId = ended.runId;
+    this.runNetwork.delete(runId);
+    this.runInto.delete(runId);
+    this.runRanges.delete(runId);
+    this.active.delete(runId);
+    this.send({ type: 'done', summary: { ...ended, networkId: undefined, newAssets: 0, discarded: true } });
+  }
+
+  /** The end of a run: its summary is completed and recorded. */
+  private onDone(ended: ScanSummary) {
+    const summary = {
+      ...ended,
+      networkId: this.runNetwork.get(ended.runId),
+      newAssets: this.inventory.countNew(ended.runId),
+    };
+    this.runNetwork.delete(summary.runId);
+    this.runInto.delete(summary.runId);
+    // A scan that found nothing on a network with no devices does not leave an empty network behind.
+    if (summary.networkId && summary.live === 0 && this.inventory.removeNetworkIfEmpty(summary.networkId)) {
+      this.send({ type: 'network-removed', networkId: summary.networkId });
+      summary.networkId = undefined;
+    }
+    // A scan run into a network that reached its end covered its ranges, whoever answered: the
+    // network remembers them. One that was cancelled did not cover them.
+    const ranges = this.runRanges.get(summary.runId);
+    this.runRanges.delete(summary.runId);
+    const covered = ranges && summary.networkId && summary.status === 'done' ? this.inventory.rememberScanned(summary.networkId, ranges) : undefined;
+    if (covered) this.send({ type: 'network', runId: summary.runId, network: covered });
+    this.inventory.recordRun(summary);
+    this.active.delete(summary.runId);
+    this.send({ type: 'done', summary });
   }
 
   /** Network for hosts that arrive without an identity event (not expected; keeps data from being lost). */

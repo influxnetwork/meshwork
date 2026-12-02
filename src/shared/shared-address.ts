@@ -4,8 +4,8 @@
  * a second address of whichever router holds it at the moment. Each protocol uses a reserved
  * range of MAC addresses for it, which is how the address is recognised.
  */
-import { inCidr } from './report';
 import type { GearDevice } from './types';
+import { inCidr, ipv4Number } from './net/ipv4';
 
 export type SharedAddressProtocol = 'HSRP' | 'VRRP' | 'GLBP';
 
@@ -22,7 +22,6 @@ export function sharedAddressProtocol(mac: string | undefined): SharedAddressPro
   return m ? RANGES.find(([range]) => range.test(m))?.[1] : undefined;
 }
 
-const ipNum = (ip: string) => ip.split('.').reduce((n, o) => n * 256 + (Number(o) || 0), 0);
 
 /** The address of `d` whose network holds `ip`: the most specific one. */
 function addressOn(d: GearDevice, ip: string) {
@@ -70,9 +69,9 @@ function answering(routers: GearDevice[], devices: GearDevice[], mac: string): G
 export function withSharedAddresses(devices: GearDevice[], macOf: ReadonlyMap<string, string>): GearDevice[] {
   const listed = new Set(devices.flatMap((d) => (d.addresses ?? []).map((a) => a.ip)));
   const extra = new Map<GearDevice, { ip: string; prefix: number; ifIndex: number; assumed?: boolean }[]>();
-  for (const [ip, mac] of [...macOf].sort((p, q) => ipNum(p[0]) - ipNum(q[0]))) {
+  for (const [ip, mac] of [...macOf].sort((p, q) => ipv4Number(p[0]) - ipv4Number(q[0]))) {
     if (!sharedAddressProtocol(mac) || listed.has(ip)) continue;
-    const routers = devices.filter((d) => d.forwarding && addressOn(d, ip)).sort((p, q) => ipNum(p.ip) - ipNum(q.ip));
+    const routers = devices.filter((d) => d.forwarding && addressOn(d, ip)).sort((p, q) => ipv4Number(p.ip) - ipv4Number(q.ip));
     if (!routers.length) continue;
     const seen = answering(routers, devices, mac.toLowerCase());
     const holder = seen ?? (routers[0] as GearDevice);

@@ -111,24 +111,18 @@ export interface LocateHints {
   before?: GearDevice[];
 }
 
-/** The edge port where `mac` was learned; undefined when no switch has seen it. */
-export function locateMac(devices: GearDevice[], mac: string, gatewayMac?: string, hints: LocateHints = {}): PortLocation | undefined {
-  const target = norm(mac);
-  const transit = transitPorts(devices, gatewayMac, target);
-  const old = hints.before ? learned(hints.before) : undefined;
-  const seen: { d: GearDevice; ifIndex: number; vlan?: number }[] = [];
-  for (const d of devices) for (const f of d.fdb) if (f.ifIndex !== undefined && norm(f.mac) === target) seen.push({ d, ifIndex: f.ifIndex, vlan: f.vlan });
-  if (!seen.length) return undefined;
-  // Distinct addresses: one device learned in two VLANs on a port is still one device.
-  const count = (d: GearDevice, ifIndex: number) => new Set(d.fdb.filter((f) => f.ifIndex === ifIndex).map((f) => norm(f.mac))).size;
-  // Among edge ports: the network's VLAN first, then a port where the address is new, then the quietest port.
-  const rank = (x: (typeof seen)[number]) =>
-    (hints.vlans && (x.vlan === undefined || !hints.vlans.has(x.vlan)) ? 2 : 0) + (old && old.has(`${x.d.ip}|${x.ifIndex}|${target}`) ? 1 : 0);
-  const edges = seen.filter((x) => !transit.has(`${x.d.ip}|${x.ifIndex}`)).sort((a, b) => rank(a) - rank(b) || count(a.d, a.ifIndex) - count(b.d, b.ifIndex));
-  const edge = edges[0];
-  // Only seen on links between gear: the port with the fewest addresses is the closest one.
-  const pick = edge ?? [...seen].sort((a, b) => rank(a) - rank(b) || count(a.d, a.ifIndex) - count(b.d, b.ifIndex))[0];
-  if (!pick) return undefined;
+/** One place an address was learned: the switch, the port and the VLAN. */
+interface Sighting {
+  d: GearDevice;
+  ifIndex: number;
+  vlan?: number;
+}
+
+/** Distinct addresses learned on a port: one device learned in two VLANs on a port is still one device. */
+const addressesOn = (d: GearDevice, ifIndex: number) => new Set(d.fdb.filter((f) => f.ifIndex === ifIndex).map((f) => norm(f.mac))).size;
+
+/** The port among `seen` that an address is taken to be on, as a location. `edge` tells whether it is an edge port. */
+function locationOf(pick: Sighting, edge: boolean, gatewayMac?: string): PortLocation {
   const iface = pick.d.interfaces.find((i) => i.ifIndex === pick.ifIndex);
   const gw = gatewayMac ? norm(gatewayMac) : undefined;
   const gatewayPort = !!gw && pick.d.fdb.some((f) => f.ifIndex === pick.ifIndex && norm(f.mac) === gw);
@@ -138,9 +132,48 @@ export function locateMac(devices: GearDevice[], mac: string, gatewayMac?: strin
     ifIndex: pick.ifIndex,
     port: iface?.name ?? `port ${pick.ifIndex}`,
     portAlias: iface?.alias || undefined,
-    unmanaged: !gatewayPort && !!edge && count(pick.d, pick.ifIndex) > 1,
+    unmanaged: !gatewayPort && edge && addressesOn(pick.d, pick.ifIndex) > 1,
     beyond: !gatewayPort && !edge,
     gatewayPort,
+  };
+}
+
+/** The edge port where `mac` was learned; undefined when no switch has seen it. */
+export function locateMac(devices: GearDevice[], mac: string, gatewayMac?: string, hints: LocateHints = {}): PortLocation | undefined {
+  const target = norm(mac);
+  const transit = transitPorts(devices, gatewayMac, target);
+  const old = hints.before ? learned(hints.before) : undefined;
+  const seen: Sighting[] = [];
+  for (const d of devices) for (const f of d.fdb) if (f.ifIndex !== undefined && norm(f.mac) === target) seen.push({ d, ifIndex: f.ifIndex, vlan: f.vlan });
+  if (!seen.length) return undefined;
+  // Among edge ports: the network's VLAN first, then a port where the address is new, then the quietest port.
+  const rank = (x: Sighting) =>
+    (hints.vlans && (x.vlan === undefined || !hints.vlans.has(x.vlan)) ? 2 : 0) + (old && old.has(`${x.d.ip}|${x.ifIndex}|${target}`) ? 1 : 0);
+  const byRank = (a: Sighting, b: Sighting) => rank(a) - rank(b) || addressesOn(a.d, a.ifIndex) - addressesOn(b.d, b.ifIndex);
+  const edges = seen.filter((x) => !transit.has(`${x.d.ip}|${x.ifIndex}`)).sort(byRank);
+  const edge = edges[0];
+  // Only seen on links between gear: the port with the fewest addresses is the closest one.
+  const pick = edge ?? [...seen].sort(byRank)[0];
+  return pick ? locationOf(pick, !!edge, gatewayMac) : undefined;
+}
+
+/** The port a neighbour was heard on, as the place its device is plugged in. */
+function heardOn(d: GearDevice, n: GearDevice['neighbors'][number], mac?: string): { where: PortLocation; mac?: string; nodeId: string } {
+  const iface = n.localIfIndex !== undefined ? d.interfaces.find((i) => i.ifIndex === n.localIfIndex) : undefined;
+  return {
+    mac: mac ?? n.chassisMac ?? n.portMac,
+    // Same id the map gives an LLDP neighbour that is not in the inventory.
+    nodeId: `lldp:${n.chassisMac ?? n.portMac ?? n.chassisId ?? `${d.ip}:${n.localPort}`}`,
+    where: {
+      switchIp: d.ip,
+      switchName: d.sysName,
+      ifIndex: n.localIfIndex ?? -1,
+      port: iface?.name ?? n.localPort,
+      portAlias: iface?.alias || undefined,
+      unmanaged: false,
+      beyond: false,
+      gatewayPort: false,
+    },
   };
 }
 
@@ -154,23 +187,7 @@ export function locateByLldp(devices: GearDevice[], ip: string, mac?: string): {
     for (const n of d.neighbors) {
       const byIp = n.mgmtIp === ip;
       const byMac = !!target && (norm(n.chassisMac ?? '') === target || norm(n.portMac ?? '') === target);
-      if (!byIp && !byMac) continue;
-      const iface = n.localIfIndex !== undefined ? d.interfaces.find((i) => i.ifIndex === n.localIfIndex) : undefined;
-      return {
-        mac: mac ?? n.chassisMac ?? n.portMac,
-        // Same id the map gives an LLDP neighbour that is not in the inventory.
-        nodeId: `lldp:${n.chassisMac ?? n.portMac ?? n.chassisId ?? `${d.ip}:${n.localPort}`}`,
-        where: {
-          switchIp: d.ip,
-          switchName: d.sysName,
-          ifIndex: n.localIfIndex ?? -1,
-          port: iface?.name ?? n.localPort,
-          portAlias: iface?.alias || undefined,
-          unmanaged: false,
-          beyond: false,
-          gatewayPort: false,
-        },
-      };
+      if (byIp || byMac) return heardOn(d, n, mac);
     }
   }
   return undefined;
@@ -202,7 +219,12 @@ export function unknownEdgeMacs(
   }
   const all = [...found].sort();
   if (!before) return { fresh: [], rest: all };
-  // New: learned on an edge port where the previous reading did not have it (new, or moved).
+  const fresh = newOnTheirPort(devices, before, found, transit);
+  return { fresh: all.filter((m) => fresh.has(m)), rest: all.filter((m) => !fresh.has(m)) };
+}
+
+/** Those of `found` learned on an edge port where the previous reading did not have them (new, or moved). */
+function newOnTheirPort(devices: GearDevice[], before: GearDevice[], found: Set<string>, transit: Set<string>): Set<string> {
   const old = learned(before);
   const fresh = new Set<string>();
   for (const d of devices) {
@@ -212,7 +234,7 @@ export function unknownEdgeMacs(
       if (!old.has(`${d.ip}|${f.ifIndex}|${m}`)) fresh.add(m);
     }
   }
-  return { fresh: all.filter((m) => fresh.has(m)), rest: all.filter((m) => !fresh.has(m)) };
+  return fresh;
 }
 
 /**

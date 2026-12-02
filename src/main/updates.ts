@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { UpdateMode, UpdateState, UpdateStatus } from '@shared/types';
-import { appVersion } from './ipc';
-import { isAppStoreBuild } from '../scanner/sandbox-net';
+import { appVersion } from './app-info';
+import { isAppStoreBuild } from '../node/sandbox-net';
+import { CHANNEL } from '@shared/ipc/channels';
 
 const { autoUpdater } = electronUpdater;
 
@@ -73,7 +74,7 @@ export function updateStatus(): UpdateStatus {
 
 function setState(next: UpdateState) {
   state = next;
-  getWindow()?.webContents.send('updates:status', updateStatus());
+  getWindow()?.webContents.send(CHANNEL.updates.status, updateStatus());
 }
 
 /**

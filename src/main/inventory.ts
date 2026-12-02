@@ -9,196 +9,10 @@ import type { Asset, DiscoveredHost, GearSnapshot, Network, NetworkIdentity, Sca
 import { toCsv } from '@shared/csv';
 import { classifyHost } from '@shared/fingerprint';
 import { uniqueGear } from '@shared/gear';
-import { evaluateRisks } from '../scanner/analysis';
-
-type Migration = string | ((db: DatabaseSync) => void);
-
-const MIGRATIONS: Migration[] = [
-  `create table assets (
-     id            text primary key,
-     key           text not null unique,
-     ip            text not null,
-     mac           text,
-     data          text not null,
-     first_seen    text not null,
-     last_seen     text not null,
-     first_run_id  text not null,
-     last_run_id   text not null
-   );
-   create index assets_ip on assets(ip);
-   create index assets_last_seen on assets(last_seen);
-   create table scan_runs (
-     id           text primary key,
-     targets      text not null,
-     started_at   text not null,
-     finished_at  text not null,
-     status       text not null check (status in ('done','cancelled','failed')),
-     scanned      integer not null,
-     live         integer not null,
-     new_assets   integer not null,
-     open_ports   integer not null,
-     risks        integer not null
-   );`,
-  // v2: networks. Existing scans and devices are grouped by the targets of the scan that last saw them.
-  (db) => {
-    db.exec(`
-      create table networks (
-        id           text primary key,
-        name         text not null,
-        fingerprint  text not null unique,
-        cidr         text not null,
-        gateway_ip   text,
-        gateway_mac  text,
-        created_at   text not null,
-        last_scan_at text not null
-      );
-      create table assets_v2 (
-        id            text primary key,
-        network_id    text not null references networks(id) on delete cascade,
-        key           text not null,
-        ip            text not null,
-        mac           text,
-        data          text not null,
-        first_seen    text not null,
-        last_seen     text not null,
-        first_run_id  text not null,
-        last_run_id   text not null,
-        unique (network_id, key)
-      );
-      alter table scan_runs add column network_id text references networks(id) on delete cascade;
-    `);
-    const insertNetwork = db.prepare(
-      'insert into networks (id, name, fingerprint, cidr, created_at, last_scan_at) values (?, ?, ?, ?, ?, ?)',
-    );
-    const byTargets = new Map<string, string>();
-    const networkFor = (targets: string, at: string) => {
-      let id = byTargets.get(targets);
-      if (!id) {
-        id = randomUUID();
-        insertNetwork.run(id, targets, `legacy:${targets}`, targets, at, at);
-        byTargets.set(targets, id);
-      }
-      return id;
-    };
-    const runs = db.prepare('select id, targets, started_at from scan_runs order by started_at').all() as {
-      id: string;
-      targets: string;
-      started_at: string;
-    }[];
-    const runNetwork = new Map<string, string>();
-    for (const r of runs) {
-      const id = networkFor(r.targets, r.started_at);
-      runNetwork.set(r.id, id);
-      db.prepare('update scan_runs set network_id = ? where id = ?').run(id, r.id);
-      db.prepare('update networks set last_scan_at = max(last_scan_at, ?) where id = ?').run(r.started_at, id);
-    }
-    const assets = db.prepare('select * from assets').all() as unknown as AssetRow[];
-    for (const a of assets) {
-      const networkId = runNetwork.get(a.last_run_id) ?? networkFor('Earlier scans', a.first_seen);
-      db.prepare(
-        `insert or ignore into assets_v2 (id, network_id, key, ip, mac, data, first_seen, last_seen, first_run_id, last_run_id)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(a.id, networkId, a.key, a.ip, a.mac, a.data, a.first_seen, a.last_seen, a.first_run_id, a.last_run_id);
-    }
-    db.exec(`
-      drop table assets;
-      alter table assets_v2 rename to assets;
-      create index assets_network on assets(network_id);
-      create index assets_ip on assets(ip);
-      create index assets_last_seen on assets(last_seen);
-      create index scan_runs_network on scan_runs(network_id);
-      delete from networks where id not in (select network_id from assets);
-    `);
-  },
-  // v3: networks left empty by scans that found nothing are not kept.
-  'delete from networks where id not in (select network_id from assets);',
-  // v4: SNMP access per network (the secret is encrypted by the caller) and the latest reading of
-  // the network's managed devices.
-  `create table snmp_credentials (
-     network_id  text primary key references networks(id) on delete cascade,
-     version     text not null,
-     secret      text not null,
-     updated_at  text not null
-   );
-   create table gear_snapshots (
-     network_id    text primary key references networks(id) on delete cascade,
-     collected_at  text not null,
-     data          text not null
-   );`,
-  // v5: ranges scanned into a network besides the one that names it.
-  'alter table networks add column also_scanned text;',
-];
-
-interface AssetRow {
-  id: string;
-  network_id: string;
-  key: string;
-  ip: string;
-  mac: string | null;
-  data: string;
-  first_seen: string;
-  last_seen: string;
-  first_run_id: string;
-  last_run_id: string;
-  /** Present when read through ASSET_SELECT: the run that last saw any device of the network. */
-  latest_run_id?: string;
-}
-
-/**
- * Selects assets with the network's latest run: the run of the device seen most recently. A device
- * is new only when that run is the one that first saw it, so a device that appeared in one earlier
- * scan and was not seen again stops being new.
- */
-const ASSET_SELECT = `select a.*, (select b.last_run_id from assets b where b.network_id = a.network_id
-  order by b.last_seen desc limit 1) as latest_run_id from assets a`;
-
-interface NetworkRow {
-  id: string;
-  name: string;
-  fingerprint: string;
-  cidr: string;
-  also_scanned: string | null;
-  gateway_ip: string | null;
-  gateway_mac: string | null;
-  created_at: string;
-  last_scan_at: string;
-}
-
-/** The ranges of a comma-separated list, trimmed, without empty ones. */
-function splitRanges(text: string | null): string[] {
-  return (text ?? '').split(',').map((r) => r.trim()).filter(Boolean);
-}
-
-function keyFor(host: DiscoveredHost): string {
-  return host.mac ? `mac:${host.mac}` : `ip:${host.ip}`;
-}
-
-function toAsset(row: AssetRow): Asset {
-  const host = JSON.parse(row.data) as DiscoveredHost;
-  return {
-    ...host,
-    id: row.id,
-    networkId: row.network_id,
-    firstSeen: row.first_seen,
-    lastSeen: row.last_seen,
-    lastRunId: row.last_run_id,
-    isNew: row.first_run_id === (row.latest_run_id ?? row.last_run_id),
-  };
-}
-
-function toNetwork(row: NetworkRow): Network {
-  return {
-    id: row.id,
-    name: row.name,
-    fingerprint: row.fingerprint,
-    cidr: row.cidr,
-    alsoScanned: row.also_scanned ?? undefined,
-    gatewayIp: row.gateway_ip ?? undefined,
-    gatewayMac: row.gateway_mac ?? undefined,
-    createdAt: row.created_at,
-    lastScanAt: row.last_scan_at,
-  };
-}
+import { evaluateRisks } from '@shared/risks';
+import { ipv4Number } from '@shared/net/ipv4';
+import { MIGRATIONS, type Migration } from './inventory-migrations';
+import { ASSET_SELECT, keyFor, splitRanges, toAsset, toNetwork, type AssetRow, type NetworkRow } from './inventory-rows';
 
 /** Default name for a new network: its subnet, plus the router maker when known. */
 export function defaultNetworkName(identity: NetworkIdentity): string {
@@ -358,29 +172,8 @@ export class Inventory {
     const now = new Date().toISOString();
     const key = keyFor(host);
     const seenMac = !!host.mac;
-    let row = this.row('select * from assets where network_id = ? and key = ?', networkId, key);
-    if (!row && host.mac) row = this.row('select * from assets where network_id = ? and key = ?', networkId, `ip:${host.ip}`);
-    if (!row && !host.mac)
-      row = this.row('select * from assets where network_id = ? and ip = ? order by last_seen desc limit 1', networkId, host.ip);
-
-    // A scan that cannot see MAC addresses (a remote range, or no local network permission) keeps
-    // the MAC already known for the device, and where it came from, until a scan sees one.
-    if (row && !host.mac && row.mac) {
-      const prev = JSON.parse(row.data) as DiscoveredHost;
-      host = { ...host, mac: row.mac, macSource: prev.macSource, vendor: host.vendor ?? prev.vendor };
-    }
-    // Identify evidence is collected only by some scans (not without a port scan, and devices do
-    // not always answer): a scan without it keeps the evidence already known, and the type it gives.
-    // Only for the same device: an address alone may have been handed to another device.
-    if (row && !host.observed && host.mac && row.mac === host.mac) {
-      const prev = JSON.parse(row.data) as DiscoveredHost;
-      if (prev.observed) {
-        const gateway = this.networkRow('select * from networks where id = ?', networkId)?.gateway_ip;
-        host = { ...host, observed: prev.observed };
-        Object.assign(host, classifyHost(host, gateway ? [gateway] : []));
-        host.risks = evaluateRisks(host);
-      }
-    }
+    const row = this.rowOf(host, networkId, key);
+    if (row) host = this.withWhatWasKnown(host, row, networkId);
     const data = JSON.stringify(host);
     if (row) {
       const newKey = seenMac ? key : row.key;
@@ -398,6 +191,38 @@ export class Inventory {
       )
       .run(id, networkId, key, host.ip, host.mac ?? null, data, now, now, runId, runId);
     return toAsset(this.row(`${ASSET_SELECT} where a.id = ?`, id) as AssetRow);
+  }
+
+  /**
+   * The row already kept for a host: by its key; for a host with a MAC, else the one kept under
+   * its address; for a host without one, else the latest seen at its address.
+   */
+  private rowOf(host: DiscoveredHost, networkId: string, key: string): AssetRow | undefined {
+    const row = this.row('select * from assets where network_id = ? and key = ?', networkId, key);
+    if (row) return row;
+    if (host.mac) return this.row('select * from assets where network_id = ? and key = ?', networkId, `ip:${host.ip}`);
+    return this.row('select * from assets where network_id = ? and ip = ? order by last_seen desc limit 1', networkId, host.ip);
+  }
+
+  /** The host with what its row already knew and this scan did not see: the MAC, and the identify evidence. */
+  private withWhatWasKnown(host: DiscoveredHost, row: AssetRow, networkId: string): DiscoveredHost {
+    // A scan that cannot see MAC addresses (a remote range, or no local network permission) keeps
+    // the MAC already known for the device, and where it came from, until a scan sees one.
+    if (!host.mac && row.mac) {
+      const prev = JSON.parse(row.data) as DiscoveredHost;
+      host = { ...host, mac: row.mac, macSource: prev.macSource, vendor: host.vendor ?? prev.vendor };
+    }
+    // Identify evidence is collected only by some scans (not without a port scan, and devices do
+    // not always answer): a scan without it keeps the evidence already known, and the type it gives.
+    // Only for the same device: an address alone may have been handed to another device.
+    if (host.observed || !host.mac || row.mac !== host.mac) return host;
+    const prev = JSON.parse(row.data) as DiscoveredHost;
+    if (!prev.observed) return host;
+    const gateway = this.networkRow('select * from networks where id = ?', networkId)?.gateway_ip;
+    host = { ...host, observed: prev.observed };
+    Object.assign(host, classifyHost(host, gateway ? [gateway] : []));
+    host.risks = evaluateRisks(host);
+    return host;
   }
 
   list(): Asset[] {
@@ -547,11 +372,10 @@ export class Inventory {
 }
 
 /** Numeric value of a dotted IPv4 address, so 10.0.0.9 sorts before 10.0.0.10. */
-const ipv4Value = (ip: string) => ip.split('.').reduce((n, o) => n * 256 + (Number(o) || 0), 0);
 
 /** Orders assets by IPv4 address, lowest first. */
 export function sortByIp(assets: Asset[]): Asset[] {
-  return [...assets].sort((a, b) => ipv4Value(a.ip) - ipv4Value(b.ip));
+  return [...assets].sort((a, b) => ipv4Number(a.ip) - ipv4Number(b.ip));
 }
 
 /** Serialises assets as CSV with a header row. */
