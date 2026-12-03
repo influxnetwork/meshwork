@@ -1,9 +1,18 @@
 /**
  * Packaging config for the direct-download builds: macOS dmg and zip, Windows NSIS installer.
  * Apple signing values come from the environment (see scripts/signing.cjs); without them the
- * macOS build is left unsigned and the Windows build is unaffected.
+ * macOS build is left unsigned. Windows signing values come from the environment too (see
+ * scripts/win-sign.cjs); without them the Windows build is left unsigned.
  */
 const { envValue, entitlements, teamId } = require('./scripts/signing.cjs');
+const { signingSettings } = require('./scripts/win-sign.cjs');
+
+// Read only for a Windows build, so a half-filled set of values cannot stop a macOS build.
+const buildsWindows = process.argv.some((arg) => arg === '--win' || arg === '-w' || arg === '--windows');
+const winSigning = buildsWindows ? signingSettings() : undefined;
+if (buildsWindows && !winSigning) {
+  console.warn('electron-builder.config: Windows signing values not set; the Windows build is not signed.');
+}
 
 const LOCATION_REASON =
   'Meshwork shows the names of nearby Wi-Fi networks. macOS shares them only with apps that have Location access. Your location itself is not used or stored.';
@@ -53,6 +62,14 @@ module.exports = {
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'build/icon.png',
+    signtoolOptions: winSigning
+      ? {
+          sign: './scripts/win-sign.cjs',
+          // One signature per file: each one is a request to the signing service.
+          signingHashAlgorithms: ['sha256'],
+          publisherName: winSigning.publisher ?? null,
+        }
+      : undefined,
   },
   nsis: {
     oneClick: false,

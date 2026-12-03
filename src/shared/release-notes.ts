@@ -6,6 +6,12 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.24',
+    notes: [
+      'On Windows, the installer and the app are signed by Influx Network LLC, so Windows names a verified publisher when it asks for permission. From this version on, the app on Windows installs an update only when it carries that signature.',
+    ],
+  },
+  {
     version: '0.5.23',
     notes: [
       'Switch port (Beta), a new tool in Diagnose for macOS and Windows: plug the computer’s wired port into a wall socket and it tells which switch and port the cable reaches, with its VLAN, voice VLAN, model, management address and the power on offer. It listens for the LLDP and CDP announcements of the switch, needs administrator rights, and says when other equipment sits in between.',

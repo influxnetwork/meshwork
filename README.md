@@ -259,9 +259,9 @@ Ready-to-install builds are published at **[meshwork.influxnetwork.com](https://
 - **macOS** (13 or later, Apple silicon or Intel): download the `.dmg` for your Mac, open it and
   drag Meshwork to Applications. Builds are signed and notarised, so macOS opens them without
   warnings.
-- **Windows** (10 or 11, x64): download and run the `-setup-x64.exe` installer. Until the
-  installers are code-signed, Windows SmartScreen asks for confirmation on first run: choose
-  **More info → Run anyway**.
+- **Windows** (10 or 11, x64): download and run the `-setup-x64.exe` installer. It is signed by
+  Influx Network LLC. While that signature is new, Windows SmartScreen may still ask for
+  confirmation on first run: choose **More info → Run anyway**.
 
 Installed copies update themselves (see *Privacy* for what that sends). You can also build
 Meshwork yourself from this repository, as described below.
@@ -336,6 +336,17 @@ the repository, or from the file named by `MESHWORK_RELEASE_ENV`:
 Signed builds also need your own provisioning profiles in `build/` (`embedded.provisionprofile`;
 `appstore.provisionprofile` and `appstore-dev.provisionprofile` for the App Store), which are
 never committed. A fork should also use its own `appId` and product name (see *Licence*).
+
+Without signing values, `pnpm dist:win` produces an **unsigned** installer too. To sign it with
+your own Azure Artifact Signing account, install the `jsign` command and set these variables
+the same way (`scripts/win-sign.cjs` describes each one). If only some are set, the build stops:
+
+| Variable | Used for |
+| --- | --- |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | The app registration allowed to sign |
+| `MESHWORK_WIN_SIGN_ENDPOINT` | Signing endpoint of your account's region |
+| `MESHWORK_WIN_SIGN_ACCOUNT`, `MESHWORK_WIN_SIGN_PROFILE` | Your signing account and certificate profile |
+| `MESHWORK_WIN_PUBLISHER` | Optional: certificate common name; updates are then accepted only when signed with it |
 
 ### Working on the project
 
