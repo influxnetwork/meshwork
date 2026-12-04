@@ -190,8 +190,8 @@ The map is drawn automatically from scans and from switches and routers read ove
   to export devices, ⌘/Ctrl+Shift+L to switch theme. Light and dark themes follow the system by
   default.
 - Automatic updates for the direct downloads, with release notes after each update.
-- macOS builds are signed with a Developer ID and notarised. Windows installers are not
-  code-signed yet; signing is in progress. A Mac App Store edition is in review.
+- macOS builds are signed with a Developer ID and notarised. Windows installers are signed by
+  Influx Network LLC. A Mac App Store edition is in review.
 
 Only scan networks you own or are authorised to assess. Meshwork asks you to confirm this before
 the first scan.
@@ -200,7 +200,7 @@ the first scan.
 
 In short (details, and what is deliberately out of scope, in [ROADMAP.md](ROADMAP.md)):
 
-- **Next (0.5.24):** signed Windows installers and the Mac App Store edition.
+- **Next (0.5.25):** the Mac App Store edition.
 - **0.6:** SNMPv3 (all security levels and protocols) and a public build pipeline.
 - **0.7:** VRFs, tunnels (GRE, IPsec, WireGuard, VXLAN) and link aggregation on the map.
 - **0.8:** a documented fingerprint rule format the community can contribute to, and a
