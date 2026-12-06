@@ -38,9 +38,10 @@ it is used.
 | `ipc/` | The channel names and the shape of the bridge, defined once |
 | `net/ipv4.ts` | IPv4 addresses as numbers and as members of networks |
 | `topology/` | The map of a network, from the inventory and the SNMP readings (see below) |
-| `fingerprint/` | What a device is, from the evidence a scan collected; the rules are data in `rules/` |
+| `fingerprint/` | What a device is, from the evidence a scan collected and from what it gives over SNMP; the rules are data in `rules/`, the definitions of devices read over SNMP are data in `definitions/` (one file per maker), read by `catalogue/` |
 | `risks.ts` | The risks a device shows from its open ports and its type |
 | `gear.ts`, `loops.ts`, `link-mismatch.ts`, `unscanned.ts`, `read-after-scan.ts`, `default-routes.ts`, `rogue.ts` | What is read off the managed devices: one device counted once, loops, links whose ends disagree, networks not scanned, whether a scan left devices to read, ways out, where an address is plugged in |
+| `told-by-reading.ts` | The type, system and name the inventory shows for a device, from what it gives over SNMP or announces to a switch, beside what the scan found |
 | `wifi/channels.ts` | Wi-Fi channels: the ones a network occupies and how crowded each is |
 | `switch-port.ts`, `switch-port/` | Which switch and port a cable reaches: reading LLDP and CDP frames out of a capture, the listening session and the answer |
 | `diagnose.ts`, `report.ts`, `device-details.ts`, `model.ts`, `csv.ts` | The wording and the documents made from results |
@@ -77,6 +78,7 @@ questions; `worker.ts` is the entry of the process.
 | `inventory.ts`, `inventory-migrations.ts`, `inventory-rows.ts` | The database of networks, devices, scans and readings; the steps of its schema; its rows |
 | `scanner-host.ts` | Starts the scanner process and stores what it finds |
 | `snmp.ts`, `snmp-service.ts` | Reading managed devices; the reading of a network and the traffic on its ports |
+| `credential-store.ts`, `snmp-credentials.ts`, `snmp-candidates.ts` | The saved SNMP credentials: their storage, the ones chosen for a network, and which to ask each device with |
 | `snmp-parse.ts`, `snmp-tables/` | Decoding what was read, one module per table |
 | `diagnose.ts`, `diagnose-tools.ts`, `dhcp.ts`, `dhcp-locate.ts` | The steps of the connection check; the ping, port, DNS, MTU and trace tools; DHCP servers and the switch ports they are on |
 | `switch-port.ts` | Listening for a switch's announcements on the wired port, behind the system's password prompt |
@@ -103,6 +105,8 @@ what each scan event changes in `store-*.ts`; `ui.tsx` holds the small shared co
 | A switch reports something the app reads wrongly | `src/main/snmp-tables/`: the module of that table |
 | A device is not found, or found late | `src/scanner/phases/liveness.ts`, `src/node/probes.ts` |
 | A device has the wrong type | `src/shared/fingerprint/rules/`, then `fingerprint/engine.ts` |
+| A device read over SNMP has the wrong type, or is not recognised | its maker's file in `src/shared/fingerprint/definitions/`, then `fingerprint/catalogue/` |
+| The inventory shows a type or a name other than the one a device gives | `src/shared/told-by-reading.ts` |
 | A port is reported open or closed wrongly | `src/scanner/phases/port-scan.ts` |
 | Something the window asks for fails | The handler in `src/main/ipc/`, then the module it calls |
 | A number or a sentence is wrong | The page part in `renderer/src/<page>/`, or the wording modules of `src/shared` |

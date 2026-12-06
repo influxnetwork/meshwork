@@ -17,6 +17,7 @@ export const DEVICE_TYPES = [
   'camera',
   'tv',
   'storage',
+  'ups',
   'iot',
   'vm',
   'unknown',

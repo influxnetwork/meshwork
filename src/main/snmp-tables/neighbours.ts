@@ -8,11 +8,34 @@ import type { GearWalks } from './walks';
 /** lldpRemSysCapEnabled bits, most significant first (BITS encoding). */
 const LLDP_CAPABILITIES: readonly LldpCapability[] = ['other', 'repeater', 'bridge', 'wlanAccessPoint', 'router', 'telephone', 'docsis', 'station'];
 
-/** Capabilities set in an LLDP capability bitmap; undefined when the value is not one. */
-function lldpCapabilities(v: unknown): LldpCapability[] | undefined {
+/** The word each capability is written with by switches that give capabilities as text, in the order of the bits. */
+const LLDP_CAPABILITY_WORDS: readonly RegExp[] = [/\bother\b/, /\brepeater\b/, /\bbridge\b/, /\bwlan\b|\baccess ?point\b/, /\brouter\b/, /\btelephone\b/, /\bdocsis\b/, /\bstation\b/];
+
+/**
+ * The words of a capability value written out as text ("Bridge Router "), lower case; undefined
+ * for a bitmap. A bitmap is one or two bytes, so only a longer value made of printable characters
+ * alone is taken as text.
+ */
+function capabilityWords(v: Buffer): string | undefined {
+  if (v.length <= 2 || !v.every((byte) => byte >= 0x20 && byte <= 0x7e)) return undefined;
+  return v.toString('latin1').toLowerCase();
+}
+
+/** Whether any neighbour's capabilities, supported or enabled, are written out as words. */
+const writesCapabilitiesAsWords = (rows: Map<string, Row>) =>
+  [...rows.values()].some((cols) => [11, 12].some((col) => Buffer.isBuffer(cols.get(col)) && capabilityWords(cols.get(col) as Buffer) !== undefined));
+
+/**
+ * Capabilities a neighbour announces over LLDP, from the bitmap or from the words some switches
+ * give in its place; undefined when the value holds none. `asWords` says the switch writes words
+ * for other neighbours: a value too short to tell apart from a bitmap is then read as words too,
+ * so a lone space means no capabilities.
+ */
+function lldpCapabilities(v: unknown, asWords: boolean): LldpCapability[] | undefined {
   if (!Buffer.isBuffer(v) || !v.length) return undefined;
+  const words = capabilityWords(v) ?? (asWords ? v.toString('latin1').toLowerCase() : undefined);
   const first = v[0] as number;
-  const set = LLDP_CAPABILITIES.filter((_, i) => first & (0x80 >> i));
+  const set = LLDP_CAPABILITIES.filter((_, i) => (words === undefined ? first & (0x80 >> i) : LLDP_CAPABILITY_WORDS[i]?.test(words)));
   return set.length ? set : undefined;
 }
 
@@ -90,8 +113,16 @@ interface LocalPorts {
 /** How the neighbour names its own port. Port ids given as a MAC or network address say nothing useful; the port description does. */
 const remotePortOf = (cols: Row) => ([3, 4].includes(num(cols.get(6)) ?? 0) ? undefined : text(cols.get(7))) ?? text(cols.get(8));
 
+/** What one LLDP neighbour is read with besides its row. */
+interface LldpContext {
+  local: LocalPorts;
+  mgmtIp?: string;
+  /** The switch writes capabilities as words. */
+  capabilitiesAsWords: boolean;
+}
+
 /** One LLDP neighbour, from its row. */
-function lldpNeighbour(key: string, cols: Row, local: LocalPorts, mgmtIp?: string): GearNeighbor {
+function lldpNeighbour(key: string, cols: Row, { local, mgmtIp, capabilitiesAsWords }: LldpContext): GearNeighbor {
   const localPortNum = Number(key.split('.')[0]);
   const chassisMac = num(cols.get(4)) === 4 ? macOf(cols.get(5)) : undefined;
   const portMac = num(cols.get(6)) === 3 ? macOf(cols.get(7)) : undefined;
@@ -108,7 +139,7 @@ function lldpNeighbour(key: string, cols: Row, local: LocalPorts, mgmtIp?: strin
     sysName: text(cols.get(9)),
     sysDescr: text(cols.get(10)),
     mgmtIp,
-    capabilities: lldpCapabilities(cols.get(12)),
+    capabilities: lldpCapabilities(cols.get(12), capabilitiesAsWords),
     protocols: ['lldp'],
   };
 }
@@ -123,7 +154,9 @@ export function readLldp(w: GearWalks, ports: Ports, fdb: GearFdbEntry[]): GearN
   };
   const mgmt = lldpAddresses(w);
   const neighbors: GearNeighbor[] = [];
-  for (const [key, cols] of lldpRows(w)) neighbors.push(lldpNeighbour(key, cols, { ports, fdb, localPortToIf }, mgmt.get(key)));
+  const rows = lldpRows(w);
+  const capabilitiesAsWords = writesCapabilitiesAsWords(rows);
+  for (const [key, cols] of rows) neighbors.push(lldpNeighbour(key, cols, { local: { ports, fdb, localPortToIf }, mgmtIp: mgmt.get(key), capabilitiesAsWords }));
   return neighbors;
 }
 

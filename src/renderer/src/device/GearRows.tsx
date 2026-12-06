@@ -15,6 +15,8 @@ export interface GearFacts {
   /** Type the map gives the device (a switch read over SNMP, an access point that announced itself). */
   type?: DeviceType;
   description?: string;
+  /** The identity (sysObjectID) the device gave over SNMP. */
+  identity?: string;
   source: 'snmp' | 'lldp' | 'cdp';
   /** Gateway addresses the device shares with other routers and holds. */
   gateways?: SharedGateway[];

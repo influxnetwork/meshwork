@@ -80,9 +80,9 @@ export function ExportConnectionsDialog({
           </Dialog.Description>
           {!hasSwitchData && (
             <div className="export-notice" role="note">
-              <b>No switch data for this network.</b> Without an SNMP community the app cannot tell where devices are
+              <b>No switch data for this network.</b> Without an SNMP credential the app cannot tell where devices are
               plugged in: the file will list the devices with their addresses and leave the connection columns empty. Set
-              up the SNMP community in the map panel and read the switches first.
+              up SNMP in the map panel and read the switches first.
             </div>
           )}
 

@@ -1,4 +1,5 @@
 /** Map builder stage: what the managed devices heard over LLDP and CDP, as cables between gear and as nodes for every other neighbour. */
+import { routesBetweenNetworks } from '../../gear';
 import { sharedAddressProtocol } from '../../shared-address';
 import type { DeviceType, GearDevice, GearInterface } from '../../types';
 import { ipKey } from '../addresses';
@@ -7,12 +8,13 @@ import { type MapEdge, type MapNode } from '../types';
 import type { Draft } from './draft';
 import type { GearIndex } from './gear-index';
 import { gearHeardOn, heardApart, type HeardOn } from './heard-through';
+import { drawLoopSegments, neighbourKey, secondCable, type LoopSegments } from './loop-segments';
 import { neighbourIdentifier, type Identified, type Neighbour } from './neighbour-identity';
 import type { Ways } from './ways-out';
 
 /** What the neighbours the devices announced left for the later stages. */
 export interface Heard {
-  /** "ip|ifIndex" → the node of the neighbour drawn on that port. */
+  /** "ip|ifIndex" → the node of the neighbour drawn on that port, or of the gear heard there that gave no table of learned addresses. */
   behind: ReadonlyMap<string, string>;
   /** Neighbours that are not gear, heard over LLDP, with the port they hang from. */
   beside: { d: GearDevice; port: GearInterface; id: string; mac?: string }[];
@@ -23,6 +25,8 @@ export interface Heard {
   through: Map<string, { id: string; hang?: () => void }>;
   /** "ip|ifIndex" → the gear heard on that port, with the port it gave, as a name or an address (`named`). */
   heardOn: HeardOn;
+  /** The second cable of each loop on one switch, drawn over the tree. */
+  loopLinks: LoopSegments['loopLinks'];
 }
 
 type Known = GearIndex & Ways;
@@ -39,6 +43,11 @@ interface Stage {
   /** "ip|ifIndex|node": gear heard on that port through another device. */
   apart: ReadonlySet<string>;
   behind: Map<string, string>;
+  /** "ip|ifIndex" of the ports joined in a loop → the node of what joins them. */
+  segmentOf: LoopSegments['segmentOf'];
+  heardAlone: LoopSegments['heardAlone'];
+  /** The further cables of loops, to the one device heard on their ports: drawn once that device hangs from the switch. */
+  further: (() => MapEdge)[];
   /** Neighbour node → the device and port it hangs from. */
   heardFrom: Map<string, { source: string; rank: Rank }>;
   beside: Heard['beside'];
@@ -62,15 +71,18 @@ interface HeardNeighbour extends Identified {
 export function drawNeighbours(known: Known, draft: Draft): Heard {
   const identify = neighbourIdentifier(known);
   const heardOn = gearHeardOn(known, identify);
-  const s: Stage = { known, draft, passes: neighboursOnWayOut(known), apart: heardApart(known, heardOn), behind: new Map(), heardFrom: new Map(), beside: [], through: new Map() };
+  const { segmentOf, loopLinks, heardAlone } = drawLoopSegments(known, draft, identify);
+  // What a switch learned on the ports of a loop is on the equipment that joins them.
+  const s: Stage = { known, draft, passes: neighboursOnWayOut(known), apart: heardApart(known, heardOn), behind: new Map(segmentOf), segmentOf, heardAlone, further: [], heardFrom: new Map(), beside: [], through: new Map() };
   for (const d of known.devices) {
     const self = known.gearId.get(d.ip) as string;
     for (const n of d.neighbors) drawNeighbour(s, { d, n, self, ...identify(d, n) });
   }
-  return { behind: s.behind, beside: s.beside, through: s.through, heardOn };
+  // A further cable of a loop goes to the device heard on its ports when that device hangs from the switch.
+  const hangs = (source: string, target: string) => draft.b.edges.some((e) => e.source === source && e.target === target);
+  const further = s.further.map((cable) => cable()).filter((e, i, all) => hangs(e.source, e.target) && all.findIndex((x) => x.id === e.id) === i);
+  return { behind: s.behind, beside: s.beside, through: s.through, heardOn, loopLinks: [...loopLinks, ...further] };
 }
-
-const neighbourKey = (n: Neighbour) => n.chassisMac ?? n.portMac ?? n.mgmtIp ?? n.sysName ?? n.chassisId;
 
 /** What a device's way out leads to: the node drawn for it when the device heads a tree, else the node its route leads to. */
 const aboveOf = (known: Known, self: string) => (known.exits.get(self)?.nextHop ? known.exitNode.get(self) : known.routeParent.get(self));
@@ -106,6 +118,7 @@ function drawNeighbour(s: Stage, h: HeardNeighbour): void {
   if (peer && port && s.apart.has(`${d.ip}|${port.ifIndex}|${peer}`)) return;
   if (peer) {
     cableToGear(draft, h, peer);
+    behindSilentGear(s, h, peer);
     return;
   }
   const id = a?.id ?? `lldp:${nMac ?? n.chassisId ?? `${d.ip}:${n.localPort}`}`;
@@ -130,6 +143,25 @@ function cableToGear(draft: Draft, h: HeardNeighbour, peer: string): void {
   setEnd(c, self, { iface: port, port: n.localPort, ip: d.ip });
   setEnd(c, peer, { port: remotePort });
   if (port) draft.gearPorts.add(`${d.ip}|${port.ifIndex}`);
+}
+
+/**
+ * What a switch learned on its port to gear that gave no table of learned addresses is behind
+ * that gear, whose own reading cannot place it. Not on the way up of the switch, nor to the gateway,
+ * nor to gear that routes between networks, which stands above the switch.
+ */
+function behindSilentGear(s: Stage, h: HeardNeighbour, peer: string): void {
+  const { d, port } = h;
+  const { gearOf, uplink, wayOut, gatewayNode } = s.known;
+  // The default route of a device that does not route is that of its own management: it names no way up.
+  const routesOut = d.forwarding && wayOut.get(d.ip)?.ifIndex === port?.ifIndex;
+  if (!port || peer === gatewayNode || uplink.get(d.ip) === port.ifIndex || routesOut) return;
+  const gear = gearOf.get(peer);
+  if (!d.fdb.length || !gear || gear.fdb.length || routesBetweenNetworks(gear)) return;
+  // Of two such devices heard on one port, the one with the lowest address stands, whatever the order of the reading.
+  const key = `${d.ip}|${port.ifIndex}`;
+  const other = gearOf.get(s.behind.get(key) ?? '');
+  if (!other || ipKey(gear.ip) < ipKey(other.ip)) s.behind.set(key, peer);
 }
 
 /** The node of a neighbour that is not network gear, described by what it announced. */
@@ -231,6 +263,7 @@ function hangBelow(s: Stage, h: HeardNeighbour, id: string): void {
   const { behind, heardFrom, beside } = s;
   const { b } = s.draft;
   const { d, n, self, port, nMac, a } = h;
+  if (port && hungOnLoop(s, h, id, port)) return;
   if (port) behind.set(`${d.ip}|${port.ifIndex}`, id);
   const rank = [ipKey(d.ip), port?.ifIndex ?? Number.MAX_SAFE_INTEGER] as const;
   const earlier = heardFrom.get(id);
@@ -239,6 +272,26 @@ function hangBelow(s: Stage, h: HeardNeighbour, id: string): void {
   heardFrom.set(id, { source: self, rank });
   if (port && (!n.protocols || n.protocols.includes('lldp'))) beside.push({ d, port, id, mac: nMac ?? (a ? s.known.macOfAsset(a) : undefined) });
   b.link(linkBelow(h, id));
+}
+
+/**
+ * Places a neighbour heard on a port in a loop, and returns true, unless that port is the one it
+ * hangs from like any other neighbour. Under the node that joins the ports it is one more device
+ * there; where it is the one device heard on the loop it hangs from the port that forwards, and
+ * each further port gets a cable to it over the tree.
+ */
+function hungOnLoop(s: Stage, h: HeardNeighbour, id: string, port: GearInterface): boolean {
+  const key = `${h.d.ip}|${port.ifIndex}`;
+  const segment = s.segmentOf.get(key);
+  if (segment && !s.heardFrom.has(id)) {
+    s.heardFrom.set(id, { source: segment, rank: [ipKey(h.d.ip), port.ifIndex] });
+    s.draft.b.link({ source: segment, target: id, inferred: false, targetPort: h.remotePort });
+  }
+  const loop = s.heardAlone.get(key);
+  if (!loop || port === loop.main) return !!segment;
+  s.behind.set(key, id);
+  s.further.push(() => secondCable(loop, id, port, h.remotePort));
+  return true;
 }
 
 /** True when the place a neighbour already hangs from comes before, or is, another one. */

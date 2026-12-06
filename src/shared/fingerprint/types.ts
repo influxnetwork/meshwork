@@ -43,6 +43,8 @@ export interface Facts {
   virtualMac: boolean;
   /** Name and description a device announces about itself (LLDP, SNMP). */
   text?: string;
+  /** The identity a device gives over SNMP (sysObjectID): numbers separated by dots, starting with its maker's. */
+  objectId?: string;
   /** Evidence from the identify phase. */
   observed?: Observed;
 }
@@ -58,6 +60,8 @@ export type Condition =
   | { vendor: string }
   | { name: string }
   | { text: string }
+  /** The identity given over SNMP starts with these numbers, compared number by number. */
+  | { objectId: string }
   /** At least one of these ports is open. */
   | { port: number[] }
   /** TTL within the bounds (`gt` exclusive, `min` and `max` inclusive); false when there is no TTL. */

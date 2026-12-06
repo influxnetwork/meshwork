@@ -5,7 +5,7 @@ import type { ScanSettings } from '../types/scan';
 import type { Network, Asset } from '../types/inventory';
 import type { ScanSummary, ScanEvent } from '../types/scan-run';
 import type { WifiLocation, WifiReport } from '../types/wifi';
-import type { SnmpSettings, GearSnapshot, PortTraffic } from '../types/gear';
+import type { SnmpSettings, SnmpCredential, GearSnapshot, PortTraffic } from '../types/gear';
 import type { LocalTarget, TargetParseResult, PingResult } from '../types/targets';
 import type { VendorAutoCheck, VendorDbStatus, VendorDbUpdateResult } from '../types/vendors';
 import type { AppInfo, UpdateMode, UpdateStatus } from '../types/app';
@@ -77,14 +77,24 @@ export interface BridgeApi {
   };
   snmp: {
     settings(networkId: string): Promise<SnmpSettings>;
-    /** Stores the community for a network, encrypted with the operating system's key store. */
-    save(networkId: string, community: string): Promise<SnmpSettings>;
-    clear(networkId: string): Promise<SnmpSettings>;
+    /** Replaces the credentials chosen for a network; an empty list leaves it with none. */
+    choose(networkId: string, credentialIds: string[]): Promise<SnmpSettings>;
     /** Asks every device of the network over SNMP and stores what the answering devices report. */
     read(networkId: string): Promise<GearSnapshot>;
     snapshot(networkId: string): Promise<GearSnapshot | null>;
     /** Port traffic on the network's managed devices since the previous call. */
     traffic(networkId: string): Promise<PortTraffic[]>;
+  };
+  /** The saved SNMP credentials. Their communities stay in the main process, encrypted with the system key store. */
+  credentials: {
+    list(): Promise<SnmpCredential[]>;
+    /** Saves a credential and, when `networkId` is given, chooses it for that network too. */
+    add(entry: { label: string; community: string; tryEverywhere: boolean; networkId?: string }): Promise<SnmpCredential>;
+    rename(id: string, label: string): Promise<SnmpCredential[]>;
+    /** Sets whether the credential is tried on every network, including those it was not chosen for. */
+    setTryEverywhere(id: string, on: boolean): Promise<SnmpCredential[]>;
+    /** Removes a credential; the networks that used it are left without it. */
+    remove(id: string): Promise<SnmpCredential[]>;
   };
   vendors: {
     status(): Promise<VendorDbStatus>;

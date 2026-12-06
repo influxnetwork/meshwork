@@ -1,5 +1,6 @@
 /** Map builder stage: one node per managed device. */
-import type { Asset, GearDevice } from '../../types';
+import { readType } from '../../fingerprint';
+import type { Asset, DeviceType, GearDevice } from '../../types';
 import { ipKey, cidrOf } from '../addresses';
 import { INFRASTRUCTURE, switchesFrames } from '../classify';
 import { type SharedGateway } from '../types';
@@ -48,6 +49,20 @@ const routesOnly = (d: GearDevice) => !!d.forwarding && !d.bridgePorts && !d.fdb
  */
 const switchRead = (d: GearDevice, a?: Asset) => switchesFrames(d) && !(a && INFRASTRUCTURE.includes(a.type));
 
+/**
+ * What the reading of a managed device says it is, to stand over the scan's guess; undefined when
+ * the reading settles nothing. What the device gives about itself comes first, then what it does:
+ * routing without switching, or switching frames. `a` is the inventory device the scan found for
+ * it, when there is one; `isGateway` says the device is the network's gateway.
+ */
+function kindRead(d: GearDevice, a?: Asset, isGateway = false): DeviceType | undefined {
+  const said = readType(d);
+  // The gateway routes for the network: of what it says it is, only a kind that routes stands there.
+  if (said !== 'unknown' && (!isGateway || said === 'firewall' || said === 'router')) return said;
+  if (routesOnly(d)) return 'router';
+  return switchRead(d, a) ? 'switch' : undefined;
+}
+
 /** True when a managed device is the gateway, also when it was read on one of its other addresses. */
 function isGatewayDevice(sources: Sources, d: GearDevice): boolean {
   const { gatewayIp, isGateway } = sources;
@@ -59,15 +74,15 @@ function markGateway(sources: Sources, draft: Draft, d: GearDevice): void {
   const { gateway, gatewayNode, gatewayIp } = sources;
   const node = draft.b.nodes.find((n) => n.id === gatewayNode);
   if (!node) return;
-  Object.assign(node, { managed: true, label: node.label ?? d.sysName, detail: d.sysDescr });
+  Object.assign(node, { managed: true, label: node.label ?? d.sysName, detail: d.sysDescr, identity: d.sysObjectId });
   const { held, self } = sharedGatewayHolder(sources, d);
   if (held) node.sharedGateway = true;
   if (self && node.assetId === gateway?.id) {
     Object.assign(node, { assetId: self.id, ip: gatewayIp });
     draft.placed.add(self.id);
   }
-  if (routesOnly(d)) Object.assign(node, { deviceType: 'router', typeRead: true });
-  else if (switchRead(d, gateway)) Object.assign(node, { deviceType: 'switch', typeRead: true });
+  const kind = kindRead(d, gateway, true);
+  if (kind) Object.assign(node, { deviceType: kind, typeRead: true });
 }
 
 /**
@@ -88,8 +103,8 @@ function drawDevice(sources: Sources, draft: Draft, d: GearDevice): string {
   const a = byIpAddr.get(d.ip) ?? (d.mac ? byMac.get(d.mac) : undefined);
   const id = a?.id ?? `gear:${d.ip}`;
   if (a) draft.placed.add(a.id);
-  const routerOnly = routesOnly(d);
-  draft.b.node({ id, kind: 'device', assetId: a?.id, ip: d.ip, label: d.sysName, detail: d.sysDescr, deviceType: routerOnly ? 'router' : 'switch', typeRead: routerOnly || switchRead(d, a) || undefined, managed: true });
+  const kind = kindRead(d, a);
+  draft.b.node({ id, kind: 'device', assetId: a?.id, ip: d.ip, label: d.sysName, detail: d.sysDescr, identity: d.sysObjectId, deviceType: kind ?? 'switch', typeRead: kind ? true : undefined, managed: true });
   return id;
 }
 

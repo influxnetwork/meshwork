@@ -283,7 +283,7 @@ table.data-table td.clip > div { overflow: hidden; text-overflow: ellipsis; }
 .net-more-count { font-size: 20px; font-weight: 650; color: var(--text); letter-spacing: -0.02em; }
 .net-picker { width: 560px; }
 .net-picker .input { width: 100%; margin-bottom: 10px; }
-.dialog .net-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; display: grid; gap: 4px; }
+.dialog .net-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-x: hidden; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .net-list button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .net-list button:hover { background: var(--surface-2); }
 .net-list button[aria-current='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
@@ -600,12 +600,31 @@ table.data-table.wifi-table td { padding-top: 5px; padding-bottom: 5px; }
 .map-port-badge.wireless { padding: 2px 4px; color: var(--text-muted); }
 .map-legend .line.poe { border-top-color: var(--warning); }
 .map-snmp .map-check { margin-top: 8px; }
+.cred-unanswered { color: var(--text-2); cursor: help; margin: 4px 0 8px; }
+.dialog.cred-chooser { width: 600px; }
+.cred-chooser form { display: grid; gap: 10px; margin-top: 10px; }
+.cred-silent { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 12.5px; }
+.cred-picks .map-check { padding: 5px 2px; }
+.cred-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cred-locked { color: var(--danger-text) !important; }
+.cred-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 180px; overflow-y: auto; }
+.cred-note { flex: none; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+.cred-new { border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 0; padding: 10px 12px 8px; display: grid; gap: 8px; }
+.cred-new legend { padding: 0 4px; font-size: 12px; color: var(--text-muted); }
+.cred-error { color: var(--danger-text); font-size: 12.5px; margin: 0; }
+.cred-intro, .cred-empty { margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+.cred-list { list-style: none; margin: 0; padding: 0; }
+.cred-row > div:first-child { min-width: 0; flex: 1; }
+.cred-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.cred-switch { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); margin-right: 6px; cursor: pointer; }
+.cred-add { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; padding: 2px 2px 12px; }
 .icon.spin { animation: spin 1s linear infinite; }
 .map-port.has-tip { pointer-events: auto; cursor: default; }
 .map-port-tip { position: fixed; z-index: 1000; display: grid; grid-template-columns: auto auto auto; column-gap: 12px; row-gap: 3px; padding: 7px 9px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--warning) 70%, transparent); background: color-mix(in srgb, var(--warning) 20%, var(--surface)); box-shadow: var(--shadow-pop); color: var(--text); font-size: 11px; font-family: var(--font-mono, ui-monospace, monospace); white-space: nowrap; pointer-events: none; }
 .map-port-tip b { grid-column: 1 / -1; font-family: var(--font-sans, inherit); font-weight: 600; margin-bottom: 1px; }
 .map-port-tip-row { display: contents; }
 .map-port-tip-row > span:last-child { color: var(--text-2); }
+.map-port-tip-text { grid-column: 1 / -1; width: 300px; max-width: calc(100vw - 40px); white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
 .map-port.src { border-color: var(--border-strong); color: var(--text); background: var(--surface-2); }
 .map-member.learned { border-style: dashed; }
 .map-member.learned .map-text b { font-weight: 500; color: var(--text-2); }

@@ -3,6 +3,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleHelp,
+  BatteryCharging,
   Box,
   Check,
   Copy,
@@ -44,6 +45,7 @@ const DEVICE: Record<DeviceType, { icon: Icon; tile: string; label: string }> = 
   tv: { icon: Tv, tile: 'iot', label: 'Media device' },
   iot: { icon: Cpu, tile: 'iot', label: 'IoT device' },
   storage: { icon: HardDrive, tile: 'storage', label: 'Storage' },
+  ups: { icon: BatteryCharging, tile: 'iot', label: 'UPS' },
   unknown: { icon: CircleHelp, tile: 'endpoint', label: 'Unknown' },
 };
 

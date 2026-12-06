@@ -1,5 +1,6 @@
 /** The map of one network's inventory: assumed from device roles when no managed device was read, else drawn stage by stage from what the managed devices report. */
 import { withSharedAddresses } from '../../shared-address';
+import { asScanned } from '../../told-by-reading';
 import type { Asset, DeviceType, GearDevice, GearSnapshot, Network } from '../../types';
 import { inCidr } from '../../net/ipv4';
 import { byIp } from '../addresses';
@@ -28,10 +29,12 @@ import { drawWaysOut } from './ways-out';
 
 export function buildTopology(
   network: Pick<Network, 'gatewayMac' | 'gatewayIp'> & Partial<Pick<Network, 'cidr'>>,
-  assets: Asset[],
+  listed: Asset[],
   options: TopologyOptions,
   gear?: GearSnapshot | null,
 ): Topology {
+  // The map reads the devices' own words from the reading itself: it starts from what the scan found.
+  const assets = listed.map(asScanned);
   const b = new Builder(options);
   b.node({ id: INTERNET_ID, kind: 'internet' });
   const devices = gear?.devices.length ? listingSharedAddresses(gear.devices, assets) : undefined;
@@ -117,6 +120,6 @@ function withGear(b: Builder, input: GearInput): { topology: Topology; holderOf:
   const besideOf = (ip: string) => besideRouter(known, b, ip);
   placeUnseen({ ...known, besideOf }, draft);
   drawSegmentsAbove(known, b);
-  const topology = assemble({ ...known, ...extra }, b);
+  const topology = assemble({ ...known, ...extra, redundant: [...extra.redundant, ...heard.loopLinks] }, b);
   return { topology, holderOf: (ip) => holderOfAddress(known, b, ip), besideOf };
 }

@@ -55,9 +55,13 @@ export function relayOn(relayAt: ReadonlyMap<string, Relay[]>, key: string, mac:
   return relayAt.get(key)?.find((r) => r.members.includes(mac));
 }
 
-/** The ports leading to the gateway or to other managed devices. */
+/**
+ * The ports leading to the gateway or to other managed devices, whose own tables place what is
+ * past them. A port to gear that gave no table is not one: what it learned is behind that gear.
+ */
 function transitPorts(known: PortsKnown, gearPorts: ReadonlySet<string>): Set<string> {
   const transit = new Set<string>(gearPorts);
+  for (const [key, node] of known.behind) if (known.gearOf.has(node)) transit.delete(key);
   for (const d of known.devices) {
     const up = known.uplink.get(d.ip);
     if (up !== undefined) transit.add(`${d.ip}|${up}`);

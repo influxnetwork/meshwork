@@ -5,12 +5,14 @@
  */
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { Asset, DiscoveredHost, GearSnapshot, Network, NetworkIdentity, ScanSummary } from '@shared/types';
+import type { Asset, DiscoveredHost, GearDevice, GearSnapshot, Network, NetworkIdentity, ScanSummary } from '@shared/types';
 import { toCsv } from '@shared/csv';
 import { classifyHost } from '@shared/fingerprint';
 import { uniqueGear } from '@shared/gear';
 import { evaluateRisks } from '@shared/risks';
+import { withWhatWasRead } from '@shared/told-by-reading';
 import { ipv4Number } from '@shared/net/ipv4';
+import { CredentialStore } from './credential-store';
 import { MIGRATIONS, type Migration } from './inventory-migrations';
 import { ASSET_SELECT, keyFor, splitRanges, toAsset, toNetwork, type AssetRow, type NetworkRow } from './inventory-rows';
 
@@ -23,6 +25,10 @@ export function defaultNetworkName(identity: NetworkIdentity): string {
 
 export class Inventory {
   private db: DatabaseSync;
+  /** The saved SNMP credentials, kept in the same database. */
+  readonly credentials: CredentialStore;
+  /** Network → the devices of its stored reading and when it was taken, parsed once per reading. */
+  private readings = new Map<string, { at: string; devices: GearDevice[] }>();
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -41,6 +47,7 @@ export class Inventory {
         throw err;
       }
     }
+    this.credentials = new CredentialStore(this.db);
   }
 
   private row(sql: string, ...params: (string | number | null)[]): AssetRow | undefined {
@@ -152,6 +159,7 @@ export class Inventory {
 
   removeNetwork(id: string) {
     this.db.prepare('delete from networks where id = ?').run(id);
+    this.readings.delete(id);
   }
 
   /** Deletes a network that holds no devices (a scan that found nothing). Returns true if deleted. */
@@ -180,7 +188,7 @@ export class Inventory {
       this.db
         .prepare('update assets set key = ?, ip = ?, mac = coalesce(?, mac), data = ?, last_seen = ?, last_run_id = ? where id = ?')
         .run(newKey, host.ip, host.mac ?? null, data, now, runId, row.id);
-      return toAsset(this.row(`${ASSET_SELECT} where a.id = ?`, row.id) as AssetRow);
+      return this.shown([toAsset(this.row(`${ASSET_SELECT} where a.id = ?`, row.id) as AssetRow)])[0] as Asset;
     }
 
     const id = randomUUID();
@@ -190,7 +198,7 @@ export class Inventory {
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(id, networkId, key, host.ip, host.mac ?? null, data, now, now, runId, runId);
-    return toAsset(this.row(`${ASSET_SELECT} where a.id = ?`, id) as AssetRow);
+    return this.shown([toAsset(this.row(`${ASSET_SELECT} where a.id = ?`, id) as AssetRow)])[0] as Asset;
   }
 
   /**
@@ -225,8 +233,37 @@ export class Inventory {
     return host;
   }
 
+  /** Every device, the latest seen first, each with what the reading of its network tells of it. */
   list(): Asset[] {
-    return (this.db.prepare(`${ASSET_SELECT} order by a.last_seen desc`).all() as unknown as AssetRow[]).map(toAsset);
+    return this.shown((this.db.prepare(`${ASSET_SELECT} order by a.last_seen desc`).all() as unknown as AssetRow[]).map(toAsset));
+  }
+
+  /**
+   * Devices as they are shown: each with the type, system and name the SNMP reading of its
+   * network tells of it. The rows keep what the scans found, so a newer reading, or newer
+   * definitions, change what is shown without a scan.
+   */
+  private shown(assets: Asset[]): Asset[] {
+    const byNetwork = new Map<string, Asset[]>();
+    for (const a of assets) {
+      const list = byNetwork.get(a.networkId);
+      if (list) list.push(a);
+      else byNetwork.set(a.networkId, [a]);
+    }
+    const told = new Map<string, Asset>();
+    for (const [networkId, list] of byNetwork) for (const a of withWhatWasRead(list, this.readDevices(networkId))) told.set(a.id, a);
+    return assets.map((a) => told.get(a.id) ?? a);
+  }
+
+  /** The devices of the stored reading of a network; none when it was never read. */
+  private readDevices(networkId: string): GearDevice[] {
+    const row = this.db.prepare('select collected_at from gear_snapshots where network_id = ?').get(networkId) as { collected_at: string } | undefined;
+    if (!row) return [];
+    const kept = this.readings.get(networkId);
+    if (kept?.at === row.collected_at) return kept.devices;
+    const devices = this.gearSnapshot(networkId)?.devices ?? [];
+    this.readings.set(networkId, { at: row.collected_at, devices });
+    return devices;
   }
 
   /** Returns the assets with these ids, in the order the ids were given; unknown ids are skipped. */
@@ -234,10 +271,7 @@ export class Inventory {
     if (!ids.length) return [];
     const marks = ids.map(() => '?').join(',');
     const found = new Map(
-      (this.db.prepare(`${ASSET_SELECT} where a.id in (${marks})`).all(...ids) as unknown as AssetRow[]).map((r) => {
-        const a = toAsset(r);
-        return [a.id, a] as const;
-      }),
+      this.shown((this.db.prepare(`${ASSET_SELECT} where a.id in (${marks})`).all(...ids) as unknown as AssetRow[]).map(toAsset)).map((a) => [a.id, a] as const),
     );
     return ids.flatMap((id) => found.get(id) ?? []);
   }
@@ -248,6 +282,7 @@ export class Inventory {
 
   clear() {
     this.db.exec('delete from assets; delete from scan_runs; delete from networks;');
+    this.readings.clear();
   }
 
   countNew(runId: string): number {
@@ -326,27 +361,6 @@ export class Inventory {
       changed++;
     }
     return changed;
-  }
-
-  /** Encrypted SNMP secret of a network, as stored by `setSnmpSecret`. */
-  snmpSecret(networkId: string): { version: string; secret: string; updatedAt: string } | undefined {
-    const row = this.db.prepare('select version, secret, updated_at from snmp_credentials where network_id = ?').get(networkId) as
-      | { version: string; secret: string; updated_at: string }
-      | undefined;
-    return row ? { version: row.version, secret: row.secret, updatedAt: row.updated_at } : undefined;
-  }
-
-  setSnmpSecret(networkId: string, version: string, secret: string) {
-    this.db
-      .prepare(
-        `insert into snmp_credentials (network_id, version, secret, updated_at) values (?, ?, ?, ?)
-         on conflict(network_id) do update set version = excluded.version, secret = excluded.secret, updated_at = excluded.updated_at`,
-      )
-      .run(networkId, version, secret, new Date().toISOString());
-  }
-
-  clearSnmpSecret(networkId: string) {
-    this.db.prepare('delete from snmp_credentials where network_id = ?').run(networkId);
   }
 
   gearSnapshot(networkId: string): GearSnapshot | null {

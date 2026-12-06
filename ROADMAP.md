@@ -7,7 +7,7 @@ something more urgent.
 Meshwork is a tool for on-site work: it reads a network, explains it and documents it. That
 decides what goes on this list and what stays off it.
 
-## Next: 0.5.25
+## Next: 0.5.26
 
 - **Mac App Store edition** (sandboxed, universal binary) alongside the direct download; it is
   in review.

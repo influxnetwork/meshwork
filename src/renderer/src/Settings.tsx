@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Database, Download, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Database, Download, FileText, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { VendorAutoCheck } from '@shared/types';
 import { cleanError, useStore } from './store';
 import { relativeTime } from './ui';
 import { PrivacySettings, UpdateSettings } from './Updates';
 import { ReportSettings } from './ReportDialog';
+import { SnmpCredentialSettings } from './settings/SnmpCredentials';
 
 const AUTO_CHECK: { value: VendorAutoCheck; label: string }[] = [
   { value: 'daily', label: 'Daily' },
@@ -17,6 +18,7 @@ const AUTO_CHECK: { value: VendorAutoCheck; label: string }[] = [
 const TABS = [
   { id: 'updates', label: 'Updates', icon: Download, body: UpdateSettings },
   { id: 'vendors', label: 'Vendor database', icon: Database, body: VendorSettings },
+  { id: 'snmp', label: 'SNMP', icon: KeyRound, body: SnmpCredentialSettings },
   { id: 'report', label: 'Report', icon: FileText, body: ReportSettings },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck, body: PrivacySettings },
 ] as const;

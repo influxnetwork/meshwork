@@ -85,7 +85,7 @@ function redundantEdge(e: MapEdge, order: number, c: EdgeContext): Edge<LinkData
       rate: c.liveOn && e.traffic && e.stp !== 'blocked' ? rateAt(c, e.traffic) : undefined,
       at: c.attachments.get(e.id),
       dim,
-      redundant: { blocked: e.stp === 'blocked', blockedEnd: e.blockedPort ? (e.blockedPort.node === e.source ? 'source' : 'target') : undefined },
+      redundant: { blocked: e.stp === 'blocked', blockedEnd: e.blockedPort ? (e.blockedPort.node === e.source ? 'source' : 'target') : undefined, loop: e.loop },
       bundle: e.bundle,
     },
   };

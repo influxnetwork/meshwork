@@ -15,7 +15,7 @@ type Traffic = Map<string, number>;
  */
 export function useGear(networkId: string | undefined) {
   const toast = useStore((s) => s.toast);
-  const [snmp, setSnmp] = useState<SnmpSettings>({ configured: false });
+  const [snmp, setSnmp] = useState<SnmpSettings>({ configured: false, chosen: [] });
   const [gear, setGear] = useState<GearSnapshot | null>(null);
   const [reading, setReading] = useState(false);
   const [traffic, setTraffic] = useState<Traffic>(new Map());
@@ -47,15 +47,16 @@ export function useGear(networkId: string | undefined) {
       if (asked.current !== mine) return;
       setGear(snapshot);
       setTraffic(new Map());
-      // MAC addresses read from routers and switches were added to the inventory: reload it.
-      if (snapshot.macsFilled) await useStore.getState().load();
+      // The inventory shows what the reading tells of its devices (type, system, name, MAC address): reload it.
+      // A list that fails to reload keeps what it showed: the reading itself went well.
+      if (snapshot.devices.length) await useStore.getState().load().catch(() => undefined);
       const ports = snapshot.devices.reduce((n, d) => n + d.fdb.length, 0);
       const filled = snapshot.macsFilled ? ` ${snapshot.macsFilled} devices got their MAC address and vendor.` : '';
       toast(
         snapshot.devices.length ? 'success' : 'error',
         snapshot.devices.length
           ? `Read ${snapshot.devices.length} managed ${snapshot.devices.length === 1 ? 'device' : 'devices'}: ${ports} addresses on their ports.${filled}`
-          : `None of the ${snapshot.probed} devices answered SNMP with this community.`,
+          : `None of the ${snapshot.probed} devices answered SNMP with the credentials of this network.`,
       );
     } catch (err) {
       if (asked.current === mine) toast('error', cleanError(err));

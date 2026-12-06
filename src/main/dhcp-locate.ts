@@ -10,7 +10,9 @@ const LOCATE_TIMEOUT_MS = 30_000;
 
 /** What the search reads and asks. */
 export interface LocateDeps {
-  inventory: Pick<Inventory, 'networks' | 'snmpSecret' | 'gearSnapshot' | 'list'>;
+  inventory: Pick<Inventory, 'networks' | 'gearSnapshot' | 'list'>;
+  /** True when the network has an SNMP credential to read with. */
+  snmpReady: (networkId: string) => boolean;
   /** Reads a network's managed devices; `only` limits the reading to those addresses. */
   readSnmp: (networkId: string, only?: string[]) => Promise<GearSnapshot>;
   /** The vendor list, for naming the maker of a MAC address. */
@@ -149,13 +151,13 @@ function place(s: Search, offers: DhcpOfferResult[], seen: Seen, vendors: Return
 
 /** Finds which switch port each offering server is on, from a fresh reading of the network's managed switches. */
 export async function locateServers(deps: LocateDeps, offers: DhcpOfferResult[], link: LocalLink): Promise<Located> {
-  const { inventory, readSnmp } = deps;
+  const { inventory, readSnmp, snmpReady } = deps;
   // The inventory network this computer is on; one with SNMP set up wins when several match.
   const here = inventory
     .networks()
     .filter((n) => (link.gateway && n.gatewayIp === link.gateway) || (link.address && inSubnet(link.address, n.cidr)));
   if (!here.length) return { status: 'no-scan' };
-  const network = here.find((n) => inventory.snmpSecret(n.id));
+  const network = here.find((n) => snmpReady(n.id));
   if (!network) return { status: 'no-snmp', networkId: here[0]?.id };
   const stored = inventory.gearSnapshot(network.id);
   // An empty earlier reading says nothing about which addresses are new.

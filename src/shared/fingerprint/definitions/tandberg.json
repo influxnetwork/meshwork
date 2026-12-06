@@ -1,0 +1,20 @@
+{
+  "maker": "Tandberg",
+  "enterprise": 5596,
+  "definitions": [
+    {
+      "id": "room-codec",
+      "name": "a Cisco video conference device",
+      "identity": ["150.6.4.1"],
+      "type": "tv",
+      "status": "documented",
+      "sources": ["IANA enterprise numbers", "Cisco: Configure SNMP on cloud-registered devices (readings of a Room Kit Pro and a Room Bar Pro)"],
+      "examples": [
+        { "identity": "1.3.6.1.4.1.5596.150.6.4.1", "description": "Cisco Codec\nSoftW: ce11.26.1.5\nMCU: Cisco Codec Pro", "type": "tv" }
+      ],
+      "notClaimed": [
+        { "identity": "1.3.6.1.4.1.5596.130.6.4.1" }
+      ]
+    }
+  ]
+}

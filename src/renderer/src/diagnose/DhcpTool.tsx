@@ -149,8 +149,8 @@ export function DhcpTool() {
     try {
       const r = await window.api.diagnose.dhcp();
       setResult(r);
-      // The switch reading filled MAC addresses into the inventory: reload it so "Show on map" finds the device.
-      if (r.locate?.macsFilled) await useStore.getState().load();
+      // The switches were read again: reload the inventory, which shows what the reading tells, so "Show on map" finds the device.
+      if (r.locate) await useStore.getState().load();
     } catch (err) {
       setResult({ offers: [], listenedMs: 0, mode: 'direct', error: cleanError(err) });
     } finally {

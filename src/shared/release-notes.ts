@@ -6,6 +6,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.5.25',
+    notes: [
+      'SNMP credentials are saved once, under a name, in Settings, and each network is read with the ones chosen for it on the Map. A network whose equipment answers to different communities is read in one go: each device is asked with the one it answered to before, or with all the chosen ones at once. The Map says how many devices did not answer and names them. The community each network already had becomes a credential named after it.',
+      'A device read over SNMP is typed by what it says it is, from definitions of devices kept as data, one file per maker: firewalls, access points, switches, printers, cameras, telephones, storage, UPS units, room video devices and displays. An access point or a firewall is no longer drawn as a router or a switch, and a UPS has a type and a Power group of its own. Copy details gives the identity and the description a device gave, the two values a new definition needs.',
+      'Network Inventory, the drawer of a device, the CSV export and the report show the type, the system and the name a device tells of itself, read over SNMP or announced to a switch over LLDP or CDP, instead of what the scan alone guessed. After a reading, a read device also gets its MAC address from what it says of itself or what a neighbour announced, when no router table gave it.',
+      'A loop on one switch is drawn on the map: a further cable from each of the joined ports to the device heard on them, or to a node for what joins them, marked on the port spanning tree blocks and said to be unblocked when none is. The warning names the blocked port, and its text wraps instead of running across the screen.',
+      'Devices behind an access point that answers SNMP but gives no table of learned addresses are drawn behind it, as reached over Wi-Fi, instead of under the gateway or off the map.',
+      'Neighbours of switches that write capabilities out as words are typed correctly: a telephone is no longer taken for an access point. The list of all networks scrolls only up and down.',
+    ],
+  },
+  {
     version: '0.5.24',
     notes: [
       'On Windows, the installer and the app are signed by Influx Network LLC, so Windows names a verified publisher when it asks for permission. From this version on, the app on Windows installs an update only when it carries that signature.',

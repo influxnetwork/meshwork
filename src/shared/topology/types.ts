@@ -4,7 +4,7 @@ import type { DeviceType } from '../types';
 
 export type MapNodeKind = 'internet' | 'gateway' | 'device' | 'group';
 
-export type Category = 'computers' | 'phones' | 'printers' | 'cameras' | 'media' | 'iot' | 'other';
+export type Category = 'computers' | 'phones' | 'printers' | 'cameras' | 'media' | 'power' | 'iot' | 'other';
 
 /**
  * A network a router serves on one of its cabled ports, or on a VLAN subinterface of one: its VLAN
@@ -41,6 +41,8 @@ export interface MapNode {
   /** Name and detail for nodes that are not inventory assets (LLDP neighbours, segments). */
   label?: string;
   detail?: string;
+  /** The identity (sysObjectID) a device read over SNMP gave. */
+  identity?: string;
   /** Device type for nodes that are not inventory assets. */
   deviceType?: DeviceType;
   /** True for devices read over SNMP. */
@@ -121,6 +123,8 @@ export interface MapEdge {
   stp?: 'blocked';
   /** The node and port spanning tree blocks on a redundant link. */
   blockedPort?: { node: string; port: string };
+  /** True for a further cable of a loop on one switch, to what joins its ports: shown in every view of the map. */
+  loop?: true;
   /** True for a link that runs over a tunnel interface. */
   tunnel?: boolean;
 }

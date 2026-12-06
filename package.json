@@ -1,7 +1,7 @@
 {
   "name": "meshwork",
   "productName": "Meshwork",
-  "version": "0.5.24",
+  "version": "0.5.25",
   "description": "Network toolkit for on-site work: discover, inventory, map and diagnose networks.",
   "license": "GPL-3.0-only",
   "author": "Influx Network LLC",
@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint src",
     "boundaries": "depcruise src --config .dependency-cruiser.cjs",
+    "definitions": "node scripts/check-definitions.mjs",
     "data:oui": "node scripts/build-oui.mjs",
     "dist:win": "node scripts/collect-licenses.mjs && electron-vite build && bash scripts/release-env.sh electron-builder --win --config electron-builder.config.cjs --publish never && node scripts/remove-unpacked.mjs",
     "build:native": "node scripts/build-wifi-helper.mjs",

@@ -16,10 +16,16 @@ export function bundlePorts(ports?: string[]): string {
   return ports.length > 4 ? ` (${ports.length} ports)` : ` (${ports.join(', ')})`;
 }
 
+/** What a redundant cable says: that spanning tree blocks it, that it closes a loop no port blocks, or what kind of link it is. */
+function redundantLabel(redundant: NonNullable<LinkData['redundant']>, bundle: string): string {
+  if (redundant.blocked) return 'Blocked by spanning tree';
+  return redundant.loop ? 'Loop · no port blocked' : bundle || 'Redundant link';
+}
+
 /** Text in the middle of a cable: what spanning tree does on a redundant one, or that it is a link bundle; else PoE and traffic. */
 export function middleLabel(data?: LinkData): string[] {
   const bundle = data?.bundle ? `Link bundle · ${data.bundle.cables} cables` : '';
-  if (data?.redundant) return [data.redundant.blocked ? 'Blocked by spanning tree' : bundle || 'Redundant link'];
+  if (data?.redundant) return [redundantLabel(data.redundant, bundle)];
   const rate = data?.rate ?? 0;
   return [bundle, data?.tunnel ? 'Tunnel' : '', data?.poe ? (data.poeWatts ? `${data.poeWatts} W` : 'PoE') : '', rate >= FLOW_MIN_BPS ? formatRate(rate) : ''].filter(Boolean);
 }

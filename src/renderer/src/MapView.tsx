@@ -3,7 +3,7 @@
  * gateway and end devices are grouped by category; nodes can be dragged and the arrangement is
  * remembered per network. Clicking a device opens its details.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -25,7 +25,7 @@ import type { DeviceData } from './map/types';
 import { DeviceNode, GroupNode, InternetNode, MemberNode } from './map/nodes';
 import { ExportConnectionsDialog } from './map/ExportConnectionsDialog';
 import { MapSearch } from './map/MapSearch';
-import { SnmpDialog } from './map/SnmpDialog';
+import { SnmpChooser } from './map/SnmpChooser';
 import { LinkEdge } from './map/LinkEdge';
 import { fileSafe, gearNodeOf } from './map/view-model';
 import { useSidePanel, useViewPrefs } from './map/use-view-prefs';
@@ -39,7 +39,7 @@ import { useFindings, useMapModel } from './map/use-map-model';
 import { useFlow } from './map/use-flow';
 import { ArrangeSection, NetworkSection, SideHeader, ViewSection } from './map/SidePanel';
 import { LoopAlerts, MismatchAlerts, UnscannedNotice } from './map/SideAlerts';
-import { SnmpSection } from './map/SnmpSection';
+import { SnmpSection, silentGear } from './map/SnmpSection';
 import { VlanSection } from './map/VlanSection';
 import { Legend } from './map/Legend';
 import { MapDrawer } from './map/MapDrawer';
@@ -111,6 +111,8 @@ function MapCanvas() {
   const selfIps = useSelfIps(currentId);
 
   const { members, topo, layout, fullTopo, facts, searchIndex, connections, fullIndex, connectionByAsset } = useMapModel({ network, assets, prefs, gear, selfIps });
+  // The devices of the network are the addresses a reading asks.
+  const silent = useMemo(() => silentGear(gear, new Set(members.map((m) => m.ip))), [gear, members]);
   const { unscanned, scanning, scanNetwork, loops, loopAt } = useFindings({ network, assets, gear }, members, topo.nodes);
   const [exportOpen, setExportOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -172,6 +174,7 @@ function MapCanvas() {
             toggleSection={toggleSection}
             gear={gear}
             snmp={snmp}
+            silent={silent}
             readGear={readGear}
             reading={reading}
             setSetupOpen={setSetupOpen}
@@ -233,18 +236,17 @@ function MapCanvas() {
         fileBase={`${fileSafe(network.name)}-connections-${new Date().toISOString().slice(0, 10)}`}
       />
       <ReportDialog open={reportOpen} onOpenChange={setReportOpen} network={network} members={members} gear={gear} captureMap={captureMap} />
-      <SnmpDialog
+      <SnmpChooser
         open={setupOpen}
         onOpenChange={setSetupOpen}
-        configured={snmp.configured}
-        onSave={async (community) => {
-          setSnmp(await window.api.snmp.save(network.id, community));
+        networkId={network.id}
+        chosen={snmp.chosen}
+        silent={silent}
+        onApply={async (settings) => {
+          setSnmp(settings);
           setSetupOpen(false);
-          await readGear();
-        }}
-        onRemove={async () => {
-          setSnmp(await window.api.snmp.clear(network.id));
-          setSetupOpen(false);
+          // A network left without credentials keeps its last reading and is not read again.
+          if (settings.configured) await readGear();
         }}
       />
     </div>

@@ -47,14 +47,14 @@ export function LocateNote({ locate }: { locate: DhcpCheckResult['locate'] }) {
           Scan this network in <b>Discover</b>, so Meshwork knows its devices.
         </li>
         <li>
-          In <b>Map</b>, choose <b>Set up SNMP community…</b> and enter the read-only community configured on the switches.
+          In <b>Map</b>, choose <b>Set up SNMP…</b> and enter the read-only community configured on the switches.
         </li>
         <li>Run this test again.</li>
       </>
     ) : locate.status === 'no-snmp' ? (
       <>
         <li>
-          In <b>Map</b>, choose <b>Set up SNMP community…</b> and enter the read-only community configured on the switches.
+          In <b>Map</b>, choose <b>Set up SNMP…</b> and enter the read-only community configured on the switches.
         </li>
         <li>Run this test again.</li>
       </>
@@ -86,7 +86,7 @@ export function LocateNote({ locate }: { locate: DhcpCheckResult['locate'] }) {
       ) : (
         <p className="muted">
           {locate.status === 'no-answer'
-            ? 'No switch answered with the SNMP community saved for this network, so the servers could not be placed on a port. Check the community in Map, and that SNMP is turned on in the switches.'
+            ? 'No switch answered with the SNMP credentials of this network, so the servers could not be placed on a port. Check the community in Map, and that SNMP is turned on in the switches.'
             : `The switches could not be read, so the servers could not be placed on a port: ${locate.error ?? 'unknown error'}`}
         </p>
       )}

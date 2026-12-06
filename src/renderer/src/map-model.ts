@@ -6,7 +6,7 @@
  */
 export { type MapNodeKind, type Category, type RoutedVlan, type SharedGateway, type MapNode, type MapEdge, type Topology, INTERNET_ID, GATEWAY_ID, type TopologyOptions, SELF_ID } from '@shared/topology/types';
 export { ipKey, cidrOf, isPrivateIp, isPrivateMac } from '@shared/topology/addresses';
-export { CATEGORIES, categoryOf, groupId, gearRole, neighbourType } from '@shared/topology/classify';
+export { CATEGORIES, categoryOf, groupId, gearRole, gearTile, neighbourType } from '@shared/topology/classify';
 export { isPhysicalPort, shortPort, summarizePorts } from '@shared/topology/ports';
 export { vlanOfInterface, vlanLabel } from '@shared/topology/vlan';
 export { gatewayLine, findGateway, gatewayFromGear } from '@shared/topology/gateway';

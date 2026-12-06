@@ -315,7 +315,7 @@ export async function readGear(ip: string, community: string): Promise<GearDevic
 }
 
 /** Runs `task` over every item, `limit` at a time; the results keep the order of the items. */
-async function pooled<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+export async function pooled<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   await Promise.all(

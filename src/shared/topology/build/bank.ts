@@ -20,6 +20,7 @@ const BANK_TITLE: Partial<Record<DeviceType, string>> = {
   computer: 'Computers',
   laptop: 'Laptops',
   tv: 'TV & media',
+  ups: 'UPS units',
   iot: 'Smart devices',
 };
 

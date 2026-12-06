@@ -1,0 +1,20 @@
+{
+  "maker": "Panasonic",
+  "enterprise": 258,
+  "definitions": [
+    {
+      "id": "professional-display",
+      "name": "a Panasonic professional display",
+      "identity": ["1000.4.1"],
+      "type": "tv",
+      "status": "documented",
+      "sources": ["IANA enterprise numbers", "FP-DISP-PRODUCTS-MIB: the display series under fpProducts"],
+      "examples": [
+        { "identity": "1.3.6.1.4.1.258.1000.4.1.4", "type": "tv" }
+      ],
+      "notClaimed": [
+        { "identity": "1.3.6.1.4.1.258.1000.1.1" }
+      ]
+    }
+  ]
+}

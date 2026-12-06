@@ -1,0 +1,16 @@
+{
+  "maker": "Vitesse",
+  "enterprise": 6603,
+  "definitions": [
+    {
+      "id": "switch",
+      "name": "a switch",
+      "description": { "has": ["\\bswitch\\b"] },
+      "type": "switch",
+      "status": "confirmed",
+      "sources": ["IANA enterprise numbers", "read from a device"],
+      "examples": [{ "identity": "1.3.6.1.4.1.6603.0", "description": "XMS-1208P GigaBit Ethernet Switch", "type": "switch" }],
+      "notClaimed": [{ "identity": "1.3.6.1.4.1.6603.0", "description": "Media converter" }]
+    }
+  ]
+}

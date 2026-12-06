@@ -82,8 +82,8 @@ export interface LinkData extends Record<string, unknown> {
   sourcePortsAll?: string;
   /** Colours of the VLANs on the cable: one for an access port, several (striped) for a trunk. */
   vlanColors?: string[];
-  /** A redundant cable (it closes a ring): whether spanning tree blocks it, and on which end. */
-  redundant?: { blocked: boolean; blockedEnd?: 'source' | 'target' };
+  /** A redundant cable (it closes a ring): whether spanning tree blocks it, and on which end; `loop` when it closes a loop on one switch. */
+  redundant?: { blocked: boolean; blockedEnd?: 'source' | 'target'; loop?: boolean };
   /** A link bundle: how many cables it is made of and their ports at each end, shown on hover. */
   bundle?: { cables: number; sourcePorts?: string[]; targetPorts?: string[] };
 }

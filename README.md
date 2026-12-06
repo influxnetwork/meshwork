@@ -94,19 +94,32 @@ release at a time.
 - A device counts as **new** only in the scan that first found it.
 - **Copy details**: everything known about a device, including the identify evidence, as plain
   text for a ticket.
+- After an SNMP reading, the list, the drawer of a device, the CSV export and the report show the
+  **type, system and name a device tells of itself**, read over SNMP or announced to a switch
+  over LLDP or CDP, in place of what the scan alone guessed, and a read device gets its MAC
+  address from the reading when no router table gave it.
 - CSV export in on-screen order.
 
 ### Map
 
 The map is drawn automatically from scans and from switches and routers read over **SNMP v2c
-(read-only)**. The community is stored encrypted with the operating system's key store.
+(read-only)**. **SNMP credentials** are saved once, under a name, encrypted with the operating
+system's key store, and each network is read with the ones chosen for it: a device is asked with
+the one it answered to before, or with all the chosen ones at once. The map says how many devices
+did not answer and names them.
+
+- **Devices typed by what they say they are**: the identity (`sysObjectID`) and description
+  (`sysDescr`) a device gives are compared with device definitions kept as data, one JSON file
+  per maker (see [CONTRIBUTING.md](CONTRIBUTING.md) to add one). An access point, a firewall, a
+  printer, a camera, a telephone, a storage server or a UPS is drawn and listed as that.
 
 - **Physical topology**: switch ports, LLDP and CDP neighbours (typed from their announced
   capabilities when the description is not recognised), MAC address tables (including the IEEE 802.1Q tables
   and MAC tables that number ports by position), ARP tables (with the `ipNetToPhysical`
   fallback), PoE, and port names such as `Gi1/0/43` or `1/1/28`.
 - Every device placed on the switch port where it was learned, or behind the access point or
-  unmanaged segment it sits on. A link that no switch has confirmed is drawn dashed as
+  unmanaged segment it sits on, also when the access point answers SNMP but gives no table of
+  learned addresses. A link that no switch has confirmed is drawn dashed as
   **assumed**, never presented as fact.
 - **VLANs (802.1Q)**: names, access and tagged ports, also from the Cisco VLAN tables on switches
   that publish them only there. Cables take their VLAN's colour and trunks are striped with the
@@ -124,7 +137,8 @@ The map is drawn automatically from scans and from switches and routers read ove
   repeats, with its devices under it.
 - **Loops and spanning tree**: port states are read over SNMP. Redundant cables are drawn dotted,
   with the port spanning tree blocks. A ring with no blocked port, or a switch that hears its own
-  addresses on two ports, raises a warning with the ports to unplug.
+  addresses on two ports, raises a warning with the ports to unplug. A loop on one switch is
+  drawn as a further cable from each joined port to the device heard on them.
 - **Gateways and remote networks**: the gateway is worked out from the managed devices' default
   routes and forwarding, so a remote network scanned through a VPN is drawn like a local one.
   Routers show their internet interface and every other network on its own port, VLAN or VPN
@@ -200,7 +214,7 @@ the first scan.
 
 In short (details, and what is deliberately out of scope, in [ROADMAP.md](ROADMAP.md)):
 
-- **Next (0.5.25):** the Mac App Store edition.
+- **Next (0.5.26):** the Mac App Store edition.
 - **0.6:** SNMPv3 (all security levels and protocols) and a public build pipeline.
 - **0.7:** VRFs, tunnels (GRE, IPsec, WireGuard, VXLAN) and link aggregation on the map.
 - **0.8:** a documented fingerprint rule format the community can contribute to, and a

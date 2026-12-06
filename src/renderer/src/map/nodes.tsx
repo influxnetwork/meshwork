@@ -63,7 +63,7 @@ function LoopMark({ loop }: { loop: string }) {
       {loopTipAt
         ? createPortal(
             <AnchoredTip at={loopTipAt} title="Loop on this switch">
-              <span className="map-port-tip-row">{loop.replace(/^Loop: /, '')}</span>
+              <span className="map-port-tip-text">{loop.replace(/^Loop: /, '')}</span>
             </AnchoredTip>,
             document.body,
           )

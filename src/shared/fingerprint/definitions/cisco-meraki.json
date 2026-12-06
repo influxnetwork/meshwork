@@ -1,0 +1,22 @@
+{
+  "maker": "Cisco Meraki",
+  "enterprise": 29671,
+  "definitions": [
+    {
+      "id": "access-point",
+      "name": "a Meraki access point",
+      "identity": ["2"],
+      "description": { "has": ["^meraki mr\\S* cloud managed ap\\b"] },
+      "type": "ap",
+      "status": "documented",
+      "sources": ["IANA enterprise numbers", "MERAKI-CLOUD-CONTROLLER-MIB: merakiProducts", "Meraki documentation: SNMP overview and configuration"],
+      "examples": [
+        { "identity": "1.3.6.1.4.1.29671.2.13", "description": "Meraki MR16 Cloud Managed AP", "type": "ap" }
+      ],
+      "notClaimed": [
+        { "identity": "1.3.6.1.4.1.29671.2.107" },
+        { "identity": "1.3.6.1.4.1.29671.2.300" }
+      ]
+    }
+  ]
+}

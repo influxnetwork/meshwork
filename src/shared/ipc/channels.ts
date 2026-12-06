@@ -17,6 +17,13 @@ export const CHANNEL = {
     openLicense: 'app:openLicense',
     openLocalNetworkSettings: 'app:openLocalNetworkSettings',
   },
+  credentials: {
+    add: 'credentials:add',
+    list: 'credentials:list',
+    remove: 'credentials:remove',
+    rename: 'credentials:rename',
+    setTryEverywhere: 'credentials:setTryEverywhere',
+  },
   diagnose: {
     cancelTrace: 'diagnose:cancelTrace',
     dhcp: 'diagnose:dhcp',
@@ -67,9 +74,8 @@ export const CHANNEL = {
     start: 'scan:start',
   },
   snmp: {
-    clear: 'snmp:clear',
+    choose: 'snmp:choose',
     read: 'snmp:read',
-    save: 'snmp:save',
     settings: 'snmp:settings',
     snapshot: 'snmp:snapshot',
     traffic: 'snmp:traffic',

@@ -20,10 +20,12 @@ interface DiagnoseDeps {
   inventory: Inventory;
   /** Reads a network's managed devices; `only` limits the reading to those addresses. */
   readSnmp: (networkId: string, only?: string[]) => Promise<GearSnapshot>;
+  /** True when the network has an SNMP credential to read with. */
+  snmpReady: (networkId: string) => boolean;
 }
 
 /** Looks for DHCP servers; when more than one answers, looks for each on the managed switches, when SNMP is set up. */
-async function checkDhcp(inventory: Inventory, readSnmp: DiagnoseDeps['readSnmp']): Promise<DhcpCheckResult> {
+async function checkDhcp({ inventory, readSnmp, snmpReady }: Omit<DiagnoseDeps, 'getWindow'>): Promise<DhcpCheckResult> {
   const link = await localLink();
   const result = await findDhcpServers(link.address);
   const db = VendorDb.fromFile(vendorDbPath());
@@ -36,12 +38,12 @@ async function checkDhcp(inventory: Inventory, readSnmp: DiagnoseDeps['readSnmp'
   // More than one server: look for each one on the managed switches, when SNMP is set up.
   let locate: DhcpCheckResult['locate'];
   if (offers.length > 1) {
-    locate = await locateServers({ inventory, readSnmp, vendors: () => VendorDb.fromFile(vendorDbPath()), localArp: readArpTable }, offers, link).catch((err: unknown) => ({ status: 'failed' as const, error: err instanceof Error ? err.message : String(err) }));
+    locate = await locateServers({ inventory, readSnmp, snmpReady, vendors: () => VendorDb.fromFile(vendorDbPath()), localArp: readArpTable }, offers, link).catch((err: unknown) => ({ status: 'failed' as const, error: err instanceof Error ? err.message : String(err) }));
   }
   return { ...result, offers, locate };
 }
 
-export function registerDiagnose({ getWindow, inventory, readSnmp }: DiagnoseDeps): void {
+export function registerDiagnose({ getWindow, inventory, readSnmp, snmpReady }: DiagnoseDeps): void {
   ipcMain.handle(CHANNEL.diagnose.local, async () => {
     const link = await localLink();
     return { link, step: checkLocal(link) };
@@ -86,6 +88,6 @@ export function registerDiagnose({ getWindow, inventory, readSnmp }: DiagnoseDep
     if (!isTraceTarget(t)) throw new Error('Enter an IPv4 address or a host name.');
     return pathMtu(t);
   });
-  ipcMain.handle(CHANNEL.diagnose.dhcp, () => checkDhcp(inventory, readSnmp));
+  ipcMain.handle(CHANNEL.diagnose.dhcp, () => checkDhcp({ inventory, readSnmp, snmpReady }));
   ipcMain.handle(CHANNEL.diagnose.cancelTrace, (_e, id: unknown) => cancelTrace(String(id)));
 }

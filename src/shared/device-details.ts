@@ -29,7 +29,7 @@ export interface DeviceDetailsInput {
   /** Evidence from the identify phase. */
   observed?: Observed;
   /** What the device reports over SNMP or announces over LLDP or CDP. */
-  gear?: { source: 'snmp' | 'lldp' | 'cdp'; name?: string; description?: string };
+  gear?: { source: 'snmp' | 'lldp' | 'cdp'; name?: string; description?: string; identity?: string };
   connection?: { path: string; switchName?: string; switchPort?: string; vlan?: number; poeWatts?: number; confirmed: boolean };
   /** Where the map learned about a device that is not in the inventory. */
   note?: string;
@@ -77,6 +77,7 @@ function gearRows(gear: NonNullable<DeviceDetailsInput['gear']>, row: Row): void
   row(`Name over ${via}`, gear.name);
   row('Model', model);
   row('Firmware', firmware);
+  row(`Identity over ${via}`, gear.identity);
   row(`Description over ${via}`, gear.description?.replace(/\s+/g, ' ').trim());
 }
 

@@ -53,7 +53,7 @@
       "id": "announced-phone",
       "group": "announced",
       "when": {
-        "text": "phone|voip"
+        "text": "phone|voip|\\bvvx\\b|\\bsip/\\d"
       },
       "type": {
         "is": "phone",

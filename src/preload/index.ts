@@ -65,11 +65,17 @@ const api: BridgeApi = {
   },
   snmp: {
     settings: (networkId: string) => ipcRenderer.invoke(CHANNEL.snmp.settings, networkId),
-    save: (networkId: string, community: string) => ipcRenderer.invoke(CHANNEL.snmp.save, networkId, community),
-    clear: (networkId: string) => ipcRenderer.invoke(CHANNEL.snmp.clear, networkId),
+    choose: (networkId: string, credentialIds: string[]) => ipcRenderer.invoke(CHANNEL.snmp.choose, networkId, credentialIds),
     read: (networkId: string) => ipcRenderer.invoke(CHANNEL.snmp.read, networkId),
     snapshot: (networkId: string) => ipcRenderer.invoke(CHANNEL.snmp.snapshot, networkId),
     traffic: (networkId: string) => ipcRenderer.invoke(CHANNEL.snmp.traffic, networkId),
+  },
+  credentials: {
+    list: () => ipcRenderer.invoke(CHANNEL.credentials.list),
+    add: (entry: { label: string; community: string; tryEverywhere: boolean; networkId?: string }) => ipcRenderer.invoke(CHANNEL.credentials.add, entry),
+    rename: (id: string, label: string) => ipcRenderer.invoke(CHANNEL.credentials.rename, id, label),
+    setTryEverywhere: (id: string, on: boolean) => ipcRenderer.invoke(CHANNEL.credentials.setTryEverywhere, id, on),
+    remove: (id: string) => ipcRenderer.invoke(CHANNEL.credentials.remove, id),
   },
   vendors: {
     status: () => ipcRenderer.invoke(CHANNEL.vendors.status),

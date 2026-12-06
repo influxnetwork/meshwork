@@ -70,6 +70,13 @@ const checkMatch: ConditionCheck = (value, _key, fail) => {
   if (typeof m.pattern !== 'string' || !m.pattern) fail('"match" needs a pattern');
 };
 
+/** An SNMP object identifier without its optional leading dot. */
+const withoutLeadingDot = (oid: string) => (oid.startsWith('.') ? oid.slice(1) : oid);
+
+const checkObjectId: ConditionCheck = (value, _key, fail) => {
+  if (typeof value !== 'string' || !/^\d+(\.\d+)*$/.test(withoutLeadingDot(value))) fail('"objectId" needs numbers separated by dots');
+};
+
 const checkTypeIs: ConditionCheck = (value, _key, fail) => {
   if (typeof value !== 'string' || !KNOWN_TYPES.has(value)) fail(`"typeIs" has an unknown device type`);
 };
@@ -82,6 +89,7 @@ const CONDITION_CHECKS = new Map<string, ConditionCheck>([
   ['vendor', checkPattern],
   ['name', checkPattern],
   ['text', checkPattern],
+  ['objectId', checkObjectId],
   ['port', checkPorts],
   ['ttl', checkTtl],
   ['gateway', checkFlag],
@@ -200,8 +208,21 @@ function compileNested(c: Condition, rule: Rule, patterns: Record<string, string
   return undefined;
 }
 
+/**
+ * The test of an identity given over SNMP: it starts with the rule's numbers, compared number by
+ * number, so 1.3.5 covers 1.3.5 and 1.3.5.2 but not 1.3.50.
+ */
+function compileObjectId(wanted: string): Test {
+  const start = withoutLeadingDot(wanted);
+  return (f) => {
+    const given = typeof f.objectId === 'string' ? withoutLeadingDot(f.objectId) : '';
+    return given === start || given.startsWith(`${start}.`);
+  };
+}
+
 /** The test of a condition on one fact (ports, TTL, a flag, what was observed) or on what earlier rules concluded; undefined for any other kind. */
 function compileFact(c: Condition, rule: Rule, patterns: Record<string, string>): Test | undefined {
+  if ('objectId' in c) return compileObjectId(c.objectId);
   if ('port' in c) {
     const ports = c.port;
     return (f) => ports.some((p) => f.ports.has(p));

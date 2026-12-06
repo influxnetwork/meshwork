@@ -2,9 +2,27 @@
 
 /** SNMP access configured for a network; the community itself never leaves the main process. */
 export interface SnmpSettings {
+  /** True when the network has a credential to read with: one chosen for it, or one tried on every network. */
   configured: boolean;
   version?: 'v2c';
   updatedAt?: string; // ISO 8601 UTC
+  /** Ids of the credentials chosen for the network. */
+  chosen: string[];
+}
+
+/** A saved SNMP credential, as the window sees it: its community never leaves the main process. */
+export interface SnmpCredential {
+  id: string;
+  /** The name the user gave it. */
+  label: string;
+  version: 'v2c';
+  /** Tried on every network, including those it was not chosen for. */
+  tryEverywhere: boolean;
+  updatedAt: string; // ISO 8601 UTC
+  /** How many networks it was chosen for. */
+  networks: number;
+  /** Set when the system key store of this computer cannot read its community: it has to be saved again. */
+  locked?: true;
 }
 
 /** One interface (port) of a managed device. */

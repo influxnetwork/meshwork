@@ -29,14 +29,15 @@ const shownName = (asset: Asset, gear?: GearFacts) => asset.hostname || gear?.na
 
 /** Everything known about an inventory device, as the text copied from its drawer tells it. */
 function assetDetails(asset: Asset, type: DeviceType, gear?: GearFacts, connection?: ConnectionRow): DeviceDetailsInput {
+  const scanned = asset.scanned ?? asset;
   return {
     name: shownName(asset, gear),
     ip: asset.ip,
     mac: asset.mac,
     vendor: asset.vendor,
     type: typeLabel(type),
-    scanType: type !== asset.type && asset.type !== 'unknown' ? typeLabel(asset.type) : undefined,
-    confidence: asset.typeConfidence,
+    scanType: type !== scanned.type && scanned.type !== 'unknown' ? typeLabel(scanned.type) : undefined,
+    confidence: scanned.typeConfidence,
     os: asset.os,
     osConfidence: asset.osConfidence,
     hostname: asset.hostname,

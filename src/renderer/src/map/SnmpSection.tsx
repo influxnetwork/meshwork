@@ -1,8 +1,9 @@
-/** The SNMP section of the side panel: the community, the reading and the devices read. */
+/** The SNMP section of the side panel: the reading, the devices read and the way to the network's credentials. */
 import { RefreshCw } from 'lucide-react';
 import type { GearSnapshot, SnmpSettings } from '@shared/types';
 import { DeviceTile, relativeTime } from '../ui';
-import { gearRole, isPhysicalPort, type Topology } from '../map-model';
+import { unreadGear, type UnreadGear } from '@shared/unread-gear';
+import { gearRole, gearTile, isPhysicalPort, type Topology } from '../map-model';
 import { MapSection } from './MapSection';
 import type { ViewPrefs } from './prefs';
 import type { Sections } from './SidePanel';
@@ -11,6 +12,8 @@ import type { Sections } from './SidePanel';
 interface SnmpProps extends Sections {
   gear: GearSnapshot | null;
   snmp: SnmpSettings;
+  /** The devices that were asked and did not answer. */
+  silent: UnreadGear[];
   readGear: () => Promise<void>;
   reading: boolean;
   setSetupOpen: (open: boolean) => void;
@@ -24,11 +27,19 @@ interface SnmpProps extends Sections {
   focusNode: (id: string) => void;
 }
 
-export function SnmpSection({ sections, toggleSection, gear, snmp, readGear, reading, setSetupOpen, prefs, updatePrefs, gearNodeId, topo, focused, focusNode }: SnmpProps) {
+/** The network equipment at the addresses `asked` that gave no answer although the read devices heard it. */
+export function silentGear(gear: GearSnapshot | null, asked: ReadonlySet<string>): UnreadGear[] {
+  return gear ? unreadGear(gear.devices, asked) : [];
+}
+
+/** The names of the devices that gave no answer, or the address of one that announced no name. */
+export const silentNames = (silent: UnreadGear[]): string => silent.map((d) => d.name ?? d.ip).join(', ');
+
+export function SnmpSection({ sections, toggleSection, gear, snmp, silent, readGear, reading, setSetupOpen, prefs, updatePrefs, gearNodeId, topo, focused, focusNode }: SnmpProps) {
   return (
     <MapSection
       id="snmp"
-      title="SNMP community"
+      title="SNMP"
       count={gear?.devices.length || undefined}
       open={sections}
       onToggle={toggleSection}
@@ -36,14 +47,19 @@ export function SnmpSection({ sections, toggleSection, gear, snmp, readGear, rea
       {snmp.configured ? (
         <>
           <p className="map-hint" style={{ marginTop: 0 }}>
-            {gear ? (gear.devices.length ? `Read ${relativeTime(gear.collectedAt)}` : 'No device answered this community.') : 'Not read yet.'}
+            {gear ? (gear.devices.length ? `Read ${relativeTime(gear.collectedAt)}` : 'No device answered the credentials of this network.') : 'Not read yet.'}
           </p>
+          {silent.length > 0 && (
+            <p className="map-hint cred-unanswered" role="status" title={`${silentNames(silent)}. They may answer another credential.`}>
+              {silent.length === 1 ? '1 device did not answer.' : `${silent.length} devices did not answer.`}
+            </p>
+          )}
           <div className="map-row">
             <button className="btn sm primary" onClick={() => void readGear()} disabled={reading}>
               <RefreshCw className={`icon${reading ? ' spin' : ''}`} /> {reading ? 'Reading…' : gear ? 'Read again' : 'Read devices'}
             </button>
             <button className="btn sm" onClick={() => setSetupOpen(true)}>
-              Change…
+              Credentials…
             </button>
           </div>
           {gear?.devices.length ? (
@@ -65,7 +81,7 @@ export function SnmpSection({ sections, toggleSection, gear, snmp, readGear, rea
                         disabled={!nodeId}
                         title={d.sysDescr ? `${d.sysDescr}\nShow on the map` : 'Show on the map'}
                       >
-                        <DeviceTile type={role.startsWith('Switch') ? 'switch' : 'router'} size="sm" as={d.forwarding ? 'routing' : undefined} />
+                        <DeviceTile type={gearTile(role)} size="sm" as={d.forwarding ? 'routing' : undefined} />
                         <span className="gear-text">
                           <b>{d.sysName ?? d.ip}</b>
                           <span>
@@ -91,7 +107,7 @@ export function SnmpSection({ sections, toggleSection, gear, snmp, readGear, rea
           </p>
           <div className="map-row">
             <button className="btn sm primary" onClick={() => setSetupOpen(true)}>
-              Set up SNMP community…
+              Set up SNMP…
             </button>
           </div>
         </>

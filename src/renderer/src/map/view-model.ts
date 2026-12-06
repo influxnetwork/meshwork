@@ -113,11 +113,14 @@ export function vlanMembers(topo: Topology, vlan: number, assets: Assets): { nod
   return { nodes, edges };
 }
 
-/** The redundant cables to draw. They are cabling between network gear: drawn in the infrastructure view only, between cards. */
+/**
+ * The redundant cables to draw, between cards. They are cabling between network gear, drawn in the
+ * infrastructure view only; the further cables of a loop on one switch are drawn in every view.
+ */
 export function redundantBetweenCards(clients: boolean, redundant: Topology['redundant'], nodes: MapNode[]): NonNullable<Topology['redundant']> {
-  if (clients || !redundant) return [];
+  if (!redundant) return [];
   const cards = new Set(nodes.filter((n) => !n.parent).map((n) => n.id));
-  return redundant.filter((e) => cards.has(e.source) && cards.has(e.target));
+  return redundant.filter((e) => (!clients || e.loop) && cards.has(e.source) && cards.has(e.target));
 }
 
 /** The boxes of the cards on the canvas, following drags, for attaching links to the facing sides. */

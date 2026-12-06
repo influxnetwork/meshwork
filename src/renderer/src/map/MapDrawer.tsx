@@ -26,13 +26,13 @@ interface DrawerProps {
 /** What an inventory device says about itself over SNMP or LLDP: its name and description (model, firmware). */
 function saidByAsset(node?: MapNode) {
   return node && (node.managed || node.announced)
-    ? { name: node.label, description: node.detail, type: node.deviceType, source: gearSource(node), gateways: node.gateways }
+    ? { name: node.label, description: node.detail, identity: node.identity, type: node.deviceType, source: gearSource(node), gateways: node.gateways }
     : undefined;
 }
 
 /** What a device that is not in the inventory says about itself; else its type, when one was read. */
 function saidByNode(node: MapNode) {
-  if (node.managed || node.announced) return { name: node.label, description: node.detail, type: node.deviceType, source: gearSource(node) };
+  if (node.managed || node.announced) return { name: node.label, description: node.detail, identity: node.identity, type: node.deviceType, source: gearSource(node) };
   return node.deviceType && node.deviceType !== 'unknown' ? { type: node.deviceType, source: gearSource(node) } : undefined;
 }
 

@@ -132,4 +132,61 @@ export const MIGRATIONS: Migration[] = [
    );`,
   // v5: ranges scanned into a network besides the one that names it.
   'alter table networks add column also_scanned text;',
+  // v6: SNMP credentials kept in one place, chosen per network and remembered per device.
+  moveToCredentials,
 ];
+
+/**
+ * Creates the credential tables and turns the community each network had into a credential
+ * named after its network and chosen for it, so no network has to be set up again. Two networks
+ * of the same name give "Name" and "Name (2)"; a name is cut to the length a credential may have,
+ * and a blank one gives "Network".
+ */
+/** Longest name a credential may have. */
+const LABEL_LENGTH = 40;
+/** A name as the store compares it: the letters A to Z in lower case, the rest as written. */
+const folded = (label: string) => label.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+function moveToCredentials(db: DatabaseSync): void {
+  db.exec(`
+    create table credentials (
+      id              text primary key,
+      label           text not null,
+      version         text not null,
+      secret          text not null,
+      try_everywhere  integer not null default 0,
+      created_at      text not null,
+      updated_at      text not null
+    );
+    create table network_credentials (
+      network_id     text not null references networks(id) on delete cascade,
+      credential_id  text not null references credentials(id) on delete cascade,
+      primary key (network_id, credential_id)
+    );
+    create table device_credentials (
+      network_id     text not null references networks(id) on delete cascade,
+      ip             text not null,
+      credential_id  text not null references credentials(id) on delete cascade,
+      primary key (network_id, ip)
+    );
+  `);
+  const old = db
+    .prepare(
+      `select c.network_id, c.version, c.secret, c.updated_at, n.name from snmp_credentials c
+       join networks n on n.id = c.network_id order by c.updated_at, c.rowid`,
+    )
+    .all() as { network_id: string; version: string; secret: string; updated_at: string; name: string }[];
+  const insert = db.prepare('insert into credentials (id, label, version, secret, try_everywhere, created_at, updated_at) values (?, ?, ?, ?, 0, ?, ?)');
+  const choose = db.prepare('insert into network_credentials (network_id, credential_id) values (?, ?)');
+  const taken = new Set<string>();
+  for (const row of old) {
+    const base = row.name.trim().slice(0, LABEL_LENGTH).trimEnd() || 'Network';
+    let label = base;
+    for (let n = 2; taken.has(folded(label)); n++) label = `${base.slice(0, LABEL_LENGTH - ` (${n})`.length).trimEnd()} (${n})`;
+    taken.add(folded(label));
+    const id = randomUUID();
+    insert.run(id, label, row.version, row.secret, row.updated_at, row.updated_at);
+    choose.run(row.network_id, id);
+  }
+  db.exec('drop table snmp_credentials');
+}

@@ -40,8 +40,8 @@ function TypeRow({ asset, gear, type }: Shown) {
       <dt>Type</dt>
       <dd>
         {typeLabel(type)}
-        {type !== asset.type ? (
-          <span className="muted"> · {gear ? gearVia(gear.source) : ''}</span>
+        {gear && type !== (asset.scanned?.type ?? asset.type) ? (
+          <span className="muted"> · {gearVia(gear.source)}</span>
         ) : (
           asset.typeConfidence > 0 && <span className="muted"> · {Math.round(asset.typeConfidence * 100)}% confidence</span>
         )}
@@ -100,7 +100,8 @@ export function FactRows({ asset, gear, type, networkName }: Shown & { networkNa
 
 /** Why the device has its type: what it says about itself when that differs from the scan, else the evidence of the scan. */
 export function WhyType({ asset, gear, type }: Shown) {
-  if (type !== asset.type) {
+  const scanType = asset.scanned?.type ?? asset.type;
+  if (gear && type !== scanType) {
     return (
       <>
         <div className="section-title">Why this type</div>
@@ -108,7 +109,7 @@ export function WhyType({ asset, gear, type }: Shown) {
           <li>
             {gear?.source === 'snmp' ? 'reports itself' : `announces itself over ${(gear?.source ?? 'lldp').toUpperCase()}`} as {typeLabel(type).toLowerCase()}
           </li>
-          {asset.type !== 'unknown' && <li className="muted">the scan alone guessed {typeLabel(asset.type).toLowerCase()}</li>}
+          {scanType !== 'unknown' && <li className="muted">the scan alone guessed {typeLabel(scanType).toLowerCase()}</li>}
         </ul>
       </>
     );

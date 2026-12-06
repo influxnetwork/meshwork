@@ -44,4 +44,9 @@ export interface Asset extends DiscoveredHost {
   lastRunId: string;
   /** True when the asset was first seen in its most recent scan. */
   isNew: boolean;
+  /**
+   * Set on a device shown with what an SNMP reading tells of it: what the scan itself found of
+   * the values the reading replaced.
+   */
+  scanned?: Pick<DiscoveredHost, 'type' | 'typeConfidence' | 'hostname' | 'os' | 'osConfidence' | 'evidence'>;
 }

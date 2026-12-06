@@ -15,6 +15,8 @@ export interface NetworkLoop {
   switchName?: string;
   /** Port names, in the switch's order (e.g. ["gi1", "gi21"]). */
   ports: string[];
+  /** Those of the ports that spanning tree blocks in the default instance, when any does. */
+  blocked?: string[];
 }
 
 const norm = (s: string) => s.toLowerCase();
@@ -27,7 +29,7 @@ const sameName = (d: GearDevice, n: GearNeighbor) => !!n.sysName && !!d.sysName 
  * different one does not rule it out, because many switches announce a chassis MAC over LLDP that
  * differs from the bridge address read over SNMP, so the management address is checked as well.
  */
-function isSelf(d: GearDevice, n: GearNeighbor): boolean {
+export function isSelf(d: GearDevice, n: GearNeighbor): boolean {
   const bothMacs = !!n.chassisMac && !!d.mac;
   if (bothMacs && norm(n.chassisMac as string) === norm(d.mac as string)) return true;
   if (n.mgmtIp) {
@@ -49,18 +51,28 @@ function ownPort(d: GearDevice, remotePort: string | undefined) {
   return d.interfaces.find((i) => norm(i.name) === r || (i.descr && norm(i.descr) === r) || (i.alias && norm(i.alias) === r));
 }
 
-/** Notes a port that is part of a loop, with its interface index when it has one. */
-type AddPort = (name: string, ifIndex?: number) => void;
+/** What a reading shows of the loops on one switch. */
+interface Evidence {
+  /** Notes a port that is part of a loop, with its interface index when it has one. */
+  add: (name: string, ifIndex?: number) => void;
+  /** Notes two ports that are joined to each other. */
+  join: (a: GearInterface, b: GearInterface) => void;
+}
+
+/** True for two cables of one link bundle: they lead to the same equipment by design. */
+const bundled = (a?: GearInterface, b?: GearInterface) => a?.memberOf !== undefined && a.memberOf === b?.memberOf;
 
 /** The ports on which a switch hears itself over LLDP or CDP, and the port each announcement left through. */
-function heardItself(d: GearDevice, add: AddPort): void {
+function heardItself(d: GearDevice, { add, join }: Evidence): void {
   for (const n of d.neighbors) {
     if (!isSelf(d, n)) continue;
     const local = n.localIfIndex !== undefined ? d.interfaces.find((i) => i.ifIndex === n.localIfIndex) : undefined;
-    add(local?.name ?? n.localPort, local?.ifIndex ?? n.localIfIndex);
     // The announcement left through the other port: the neighbour entry names it.
     const remote = ownPort(d, n.remotePort);
+    if (bundled(local, remote)) continue;
+    add(local?.name ?? n.localPort, local?.ifIndex ?? n.localIfIndex);
     if (remote) add(remote.name, remote.ifIndex);
+    if (local && remote && local.ifIndex !== remote.ifIndex) join(local, remote);
   }
 }
 
@@ -69,7 +81,7 @@ function heardItself(d: GearDevice, add: AddPort): void {
  * learned on another of its ports, left through the first and came back through the second.
  * Only addresses that belong to a single interface tell which port sent them.
  */
-function learnedItself(d: GearDevice, add: AddPort): void {
+function learnedItself(d: GearDevice, { add, join }: Evidence): void {
   const owners = new Map<string, GearInterface[]>();
   for (const i of d.interfaces) if (i.mac) owners.set(norm(i.mac), [...(owners.get(norm(i.mac)) ?? []), i]);
   const byIndex = new Map(d.interfaces.map((i) => [i.ifIndex, i]));
@@ -77,33 +89,60 @@ function learnedItself(d: GearDevice, add: AddPort): void {
     const mine = owners.get(norm(f.mac));
     const owner = mine?.length === 1 ? mine[0] : undefined;
     const learnedOn = f.ifIndex !== undefined ? byIndex.get(f.ifIndex) : undefined;
-    if (!owner || !learnedOn || owner.ifIndex === learnedOn.ifIndex) continue;
+    if (!owner || !learnedOn || owner.ifIndex === learnedOn.ifIndex || bundled(owner, learnedOn)) continue;
     add(learnedOn.name, learnedOn.ifIndex);
     add(owner.name, owner.ifIndex);
+    join(learnedOn, owner);
   }
 }
 
-/** Every switch that sees itself over LLDP, with the ports that are joined. */
+/** The ports of a loop on one switch by name, and the sets of ports joined to each other, each set keyed by one of its ports. */
+function loopsOn(d: GearDevice): { found: Map<string, number>; sets: Map<number, Set<GearInterface>> } {
+  const found = new Map<string, number>();
+  const sets = new Map<number, Set<GearInterface>>();
+  const setOf = (i: GearInterface) => [...sets.values()].find((set) => set.has(i));
+  const evidence: Evidence = {
+    add: (name, ifIndex) => {
+      if (!found.has(name)) found.set(name, ifIndex ?? Number.MAX_SAFE_INTEGER);
+    },
+    join: (a, b) => {
+      const merged = new Set([...(setOf(a) ?? [a]), ...(setOf(b) ?? [b])]);
+      for (const [key, set] of sets) if (set.has(a) || set.has(b)) sets.delete(key);
+      sets.set(a.ifIndex, merged);
+    },
+  };
+  heardItself(d, evidence);
+  learnedItself(d, evidence);
+  return { found, sets };
+}
+
+/**
+ * The ports of a switch that its reading shows joined to each other in a loop: one list for each
+ * set of two or more ports, lowest interface first. A loop of which only one port is known is not
+ * among them.
+ */
+export function joinedPorts(d: GearDevice): GearInterface[][] {
+  return [...loopsOn(d).sets.values()].map((set) => [...set].sort((a, b) => a.ifIndex - b.ifIndex)).sort((x, y) => (x[0]?.ifIndex ?? 0) - (y[0]?.ifIndex ?? 0));
+}
+
+/** Every switch that sees itself over LLDP or in its MAC table, with the ports that are joined. */
 export function findLoops(devices: GearDevice[]): NetworkLoop[] {
   const out: NetworkLoop[] = [];
   for (const d of devices) {
-    const found = new Map<string, number>();
-    const add: AddPort = (name, ifIndex) => {
-      if (!found.has(name)) found.set(name, ifIndex ?? Number.MAX_SAFE_INTEGER);
-    };
-    heardItself(d, add);
-    learnedItself(d, add);
+    const { found } = loopsOn(d);
     if (!found.size) continue;
     const ports = [...found].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([name]) => name);
-    out.push({ switchIp: d.ip, switchName: d.sysName, ports });
+    const blocked = ports.filter((name) => d.interfaces.find((i) => i.name === name)?.stp === 'blocking');
+    out.push({ switchIp: d.ip, switchName: d.sysName, ports, ...(blocked.length ? { blocked } : {}) });
   }
   return out;
 }
 
-/** One sentence naming the joined ports, e.g. "gi1 and gi21 are connected to each other through other gear". */
+/** One sentence naming the joined ports, e.g. "gi1 and gi21 are connected to each other through other gear", and the port spanning tree blocks. */
 export function describeLoop(loop: NetworkLoop): string {
   const names = loop.ports;
   if (names.length === 1) return `${names[0]} receives the switch's own announcements: it is connected back to this switch through other gear`;
   const list = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${list} are connected to each other through other gear`;
+  const held = loop.blocked?.length ? `; spanning tree holds the loop by blocking ${loop.blocked.join(' and ')}` : '';
+  return `${list} are connected to each other through other gear${held}`;
 }
