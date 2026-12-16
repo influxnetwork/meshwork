@@ -224,7 +224,7 @@ function fetchText(url: URL, timeoutMs: number, signal?: AbortSignal): Promise<s
     const onAbort = () => finish(undefined);
     const timer = setTimeout(() => finish(undefined), timeoutMs);
     signal?.addEventListener('abort', onAbort, { once: true });
-    const req = httpRequest(url, { headers: { 'User-Agent': 'Meshwork network inventory', Connection: 'close' } }, (res) => {
+    const req = httpRequest(url, { headers: { 'User-Agent': 'Netroom network inventory', Connection: 'close' } }, (res) => {
       if (res.statusCode !== 200) return finish(undefined);
       let body = '';
       res.setEncoding('utf8');
@@ -254,7 +254,7 @@ export interface SsdpOptions {
  */
 export async function ssdpDiscover(timeoutMs: number, signal?: AbortSignal, { target = SSDP, localAddress, allow }: SsdpOptions = {}): Promise<Map<string, UpnpDevice>> {
   const search = Buffer.from(
-    `M-SEARCH * HTTP/1.1\r\nHOST: ${SSDP.address}:${SSDP.port}\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ssdp:all\r\nUSER-AGENT: Meshwork network inventory\r\n\r\n`,
+    `M-SEARCH * HTTP/1.1\r\nHOST: ${SSDP.address}:${SSDP.port}\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ssdp:all\r\nUSER-AGENT: Netroom network inventory\r\n\r\n`,
   );
   const locations = new Map<string, { url: URL; server?: string }>();
   for (const r of await exchange(search, target, { timeoutMs, signal, localAddress })) {

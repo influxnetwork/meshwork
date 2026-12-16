@@ -10,8 +10,8 @@ import { CHANNEL } from '@shared/ipc/channels';
 
 const { autoUpdater } = electronUpdater;
 
-/** Where release files and their version manifests are published. */
-export const UPDATES_URL = 'https://meshwork.influxnetwork.com/updates';
+/** The Netroom release feed is supplied by the fork's packager; upstream feeds are never used. */
+export const UPDATES_URL = process.env.NETROOM_UPDATES_URL;
 
 const FIRST_CHECK_MS = 20_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -87,15 +87,15 @@ function applyPrefs(prefs: Prefs) {
   autoUpdater.autoDownload = prefs.updateMode === 'auto';
   autoUpdater.requestHeaders = prefs.usageCount && prefs.noticeSeen
     ? {
-        'X-Meshwork-Install': prefs.installId,
-        'X-Meshwork-Version': appVersion(),
-        'X-Meshwork-Platform': `${process.platform}-${process.arch}`,
+        'X-Netroom-Install': prefs.installId,
+        'X-Netroom-Version': appVersion(),
+        'X-Netroom-Platform': `${process.platform}-${process.arch}`,
       }
     : null;
 }
 
 async function check(): Promise<void> {
-  if (!app.isPackaged || isAppStoreBuild()) return;
+  if (!app.isPackaged || isAppStoreBuild() || !UPDATES_URL) return;
   if (state.kind === 'downloading' || state.kind === 'ready') return;
   try {
     await autoUpdater.checkForUpdates();
@@ -110,8 +110,8 @@ export function startUpdates(windowGetter: () => BrowserWindow | undefined) {
   if (started) return;
   started = true;
   if (!app.isPackaged) {
-    // While developing, MESHWORK_PREVIEW_UPDATE=<version> shows the update prompts without a server.
-    const preview = process.env.MESHWORK_PREVIEW_UPDATE;
+    // While developing, NETROOM_PREVIEW_UPDATE=<version> shows the update prompts without a server.
+    const preview = process.env.NETROOM_PREVIEW_UPDATE;
     state = preview
       ? { kind: 'available', version: preview }
       : { kind: 'unsupported', reason: 'Updates are checked in the installed app, not while developing.' };
@@ -120,6 +120,10 @@ export function startUpdates(windowGetter: () => BrowserWindow | undefined) {
   if (isAppStoreBuild()) {
     // The Mac App Store installs updates itself; this build never downloads from our server.
     state = { kind: 'unsupported', reason: 'Updates come from the Mac App Store.' };
+    return;
+  }
+  if (!UPDATES_URL) {
+    state = { kind: 'unsupported', reason: 'Updates are not configured for this Netroom build.' };
     return;
   }
   autoUpdater.setFeedURL({ provider: 'generic', url: UPDATES_URL });

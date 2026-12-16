@@ -2,7 +2,7 @@
 # Runs a command with the release credentials (notarization, publishing) loaded from a file kept
 # outside the repository.
 set -euo pipefail
-ENV_FILE="${MESHWORK_RELEASE_ENV:-$HOME/.config/meshwork/release.env}"
+ENV_FILE="${NETROOM_RELEASE_ENV:-$HOME/.config/netroom/release.env}"
 if [ -f "$ENV_FILE" ]; then
   set -a
   # shellcheck disable=SC1090

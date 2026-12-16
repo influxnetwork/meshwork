@@ -82,6 +82,12 @@ const api: BridgeApi = {
     update: () => ipcRenderer.invoke(CHANNEL.vendors.update),
     setAutoCheck: (every: string) => ipcRenderer.invoke(CHANNEL.vendors.setAutoCheck, every),
   },
+  zabbix: {
+    status: () => ipcRenderer.invoke(CHANNEL.zabbix.status),
+    save: (input: { endpoint: string; token?: string }) => ipcRenderer.invoke(CHANNEL.zabbix.save, input),
+    remove: () => ipcRenderer.invoke(CHANNEL.zabbix.remove),
+    snapshot: () => ipcRenderer.invoke(CHANNEL.zabbix.snapshot),
+  },
   actions: {
     ssh: (ip: string, user: string) => ipcRenderer.invoke(CHANNEL.actions.ssh, ip, user),
     web: (ip: string, secure: boolean) => ipcRenderer.invoke(CHANNEL.actions.web, ip, secure),

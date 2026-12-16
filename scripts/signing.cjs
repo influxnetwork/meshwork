@@ -4,8 +4,8 @@
  * repository), so the repository holds no account identifiers.
  *
  *   APPLE_TEAM_ID              team ID; required to sign macOS builds
- *   MESHWORK_MAC_IDENTITY      Developer ID identity name, e.g. "Example LLC (ABCDE12345)"
- *   MESHWORK_MAS_DEV_IDENTITY  development identity for local Mac App Store test builds (optional)
+ *   NETROOM_MAC_IDENTITY      Developer ID identity name, e.g. "Example LLC (ABCDE12345)"
+ *   NETROOM_MAS_DEV_IDENTITY  development identity for local Mac App Store test builds (optional)
  *
  * Entitlement files that need the team ID are templates holding `__APPLE_TEAM_ID__`; they are
  * written with the real value under out/signing/ at packaging time.

@@ -78,5 +78,11 @@ export const useStore = create<State>((set, get) => ({
 
   refreshVendors: async () => set({ vendors: await window.api.vendors.status() }),
 
+  refreshZabbix: async () => {
+    const snapshot = await window.api.zabbix.snapshot();
+    set({ zabbixSnapshot: snapshot });
+    return snapshot;
+  },
+
   handleEvent: (event) => applyEvent(event, set, get),
 }));

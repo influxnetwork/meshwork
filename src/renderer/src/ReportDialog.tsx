@@ -70,7 +70,7 @@ const LOGO_PX = 480;
  * blob URL), which is what the page's content security policy allows for images.
  */
 function readLogo(file: File): Promise<string> {
-  const fail = () => new Error('That file is not an image Meshwork can read. Use a PNG or JPEG.');
+  const fail = () => new Error('That file is not an image Netroom can read. Use a PNG or JPEG.');
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(fail());
@@ -144,7 +144,7 @@ export function BrandingFields({ value, onChange }: { value: ReportBranding; onC
           </span>
         </label>
         <label className="map-check">
-          <input type="checkbox" checked={value.credit} onChange={(e) => onChange({ ...value, credit: e.target.checked })} /> Show &quot;Prepared with Meshwork&quot; in the footer
+          <input type="checkbox" checked={value.credit} onChange={(e) => onChange({ ...value, credit: e.target.checked })} /> Show &quot;Prepared with Netroom&quot; in the footer
         </label>
       </div>
     </div>
@@ -162,7 +162,7 @@ export function ReportSettings() {
     <section className="settings-section" aria-labelledby="settings-report">
       <h3 id="settings-report">Site visit report</h3>
       <p className="muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>
-        Your logo and names appear on every report you export from Map. Meshwork&apos;s name only appears if you keep the footer credit.
+        Your logo and names appear on every report you export from Map. Netroom&apos;s name only appears if you keep the footer credit.
       </p>
       <BrandingFields value={branding} onChange={change} />
     </section>

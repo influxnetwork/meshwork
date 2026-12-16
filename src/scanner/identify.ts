@@ -10,7 +10,7 @@ import { connect as tlsConnect } from 'node:tls';
 import type { Observed, ObservedField } from '@shared/fingerprint/types';
 
 /** Sent as the User-Agent of web requests, so device logs show who asked. */
-const USER_AGENT = 'Meshwork network inventory';
+const USER_AGENT = 'Netroom network inventory';
 /** Most of a web page read while looking for its title. */
 const MAX_PAGE_BYTES = 64 * 1024;
 /** Most bytes read while waiting for an SSH greeting. */

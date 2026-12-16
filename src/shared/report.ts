@@ -1,5 +1,5 @@
 /**
- * Site-visit report: turns what Meshwork knows about one network into a printable HTML document,
+ * Site-visit report: turns what Netroom knows about one network into a printable HTML document,
  * which the main process prints to PDF. Every section is optional; the technician's own name and
  * logo brand it.
  */
@@ -15,7 +15,7 @@ export interface ReportBranding {
   preparedBy: string;
   /** Logo as a PNG or JPEG data URL. */
   logo?: string;
-  /** Adds "Prepared with Meshwork" to the footer. */
+  /** Adds "Prepared with Netroom" to the footer. */
   credit: boolean;
 }
 
@@ -445,7 +445,7 @@ export function buildReportHtml(data: ReportData, options: ReportOptions): strin
   const paperName = options.paper === 'a4' ? 'A4' : 'letter';
   const company = b.company.trim();
   const head = [company, data.title].filter(Boolean).join(' · ');
-  const foot = b.credit ? 'Prepared with Meshwork' : '';
+  const foot = b.credit ? 'Prepared with Netroom' : '';
   // Text placed in CSS content strings: quotes and backslashes escaped, line breaks dropped.
   const cssText = (s: string) => `"${s.replace(/[\r\n]+/g, ' ').replace(/["\\]/g, '\\$&').replace(/</g, '\\3c ')}"`;
 

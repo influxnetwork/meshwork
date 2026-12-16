@@ -1,7 +1,8 @@
 /** What the store of the interface holds and what can be done to it. */
 import type { Asset, AppInfo, Network, ScanEvent, ScanProgress, ScanSettings, ScanSummary, VendorDbStatus } from '@shared/types';
+import type { ZabbixSnapshot } from '@shared/zabbix';
 
-export type View = 'map' | 'discover' | 'inventory' | 'diagnose' | 'wifi';
+export type View = 'map' | 'discover' | 'inventory' | 'diagnose' | 'wifi' | 'zabbix';
 export type Theme = 'dark' | 'light';
 
 export interface Toast {
@@ -33,6 +34,7 @@ export interface State {
   /** Network shown in Network Inventory, or every network. */
   networkFilter: 'all' | string;
   vendors?: VendorDbStatus;
+  zabbixSnapshot?: ZabbixSnapshot;
   scan: ScanState;
   selectedId?: string;
   toasts: Toast[];
@@ -62,6 +64,7 @@ export interface State {
   dismissToast(id: number): void;
   handleEvent(event: ScanEvent): void;
   refreshVendors(): Promise<void>;
+  refreshZabbix(): Promise<ZabbixSnapshot>;
 }
 
 /** How a part of the store changes it and reads it. */

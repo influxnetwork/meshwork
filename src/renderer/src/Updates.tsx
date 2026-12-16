@@ -6,7 +6,7 @@ import type { UpdateMode, UpdateState, UpdateStatus } from '@shared/types';
 import { notesSince } from '@shared/release-notes';
 import { cleanError, useStore } from './store';
 import { relativeTime } from './ui';
-import logoUrl from './assets/logo.png';
+import logoUrl from './assets/netroom.svg';
 
 interface UpdatesStore {
   status?: UpdateStatus;
@@ -52,7 +52,7 @@ export function UpdateChip() {
   }
   if (state?.kind === 'ready') {
     return (
-      <button className="chip update ready" onClick={() => void run(() => window.api.updates.install())} title={`Restart Meshwork to start v${state.version}`}>
+      <button className="chip update ready" onClick={() => void run(() => window.api.updates.install())} title={`Restart Netroom to start v${state.version}`}>
         <RotateCw className="icon" /> Restart to update
       </button>
     );
@@ -80,7 +80,7 @@ function statusLine(state: UpdateState | undefined): string {
     case 'downloading':
       return `Downloading version ${state.version} · ${state.percent}%`;
     case 'ready':
-      return `Version ${state.version} is ready; it installs when Meshwork restarts`;
+      return `Version ${state.version} is ready; it installs when Netroom restarts`;
     case 'error':
       return `Could not check: ${state.message}`;
     case 'idle':
@@ -157,7 +157,7 @@ export function UpdateSettings() {
       </h3>
       <div className="opt-row">
         <div>
-          <b>Meshwork {version ? `v${version}` : ''}</b>
+          <b>Netroom {version ? `v${version}` : ''}</b>
           <p>{statusLine(status?.state)}</p>
         </div>
         <UpdateAction status={status} />
@@ -180,7 +180,7 @@ export function PrivacySettings() {
         <div className="opt-row">
           <div>
             <b>Nothing is sent</b>
-            <p>Meshwork sends no usage data. Nothing about the networks you scan ever leaves this computer.</p>
+            <p>Netroom sends no usage data. Nothing about the networks you scan ever leaves this computer.</p>
           </div>
         </div>
       ) : (
@@ -225,14 +225,14 @@ export function WelcomeNotice() {
         <Dialog.Content className="dialog welcome">
           <img className="about-logo" src={logoUrl} alt="" />
           <Dialog.Title asChild>
-            <h2>Welcome to Meshwork</h2>
+            <h2>Welcome to Netroom</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
             <p className="muted">Discover, inventory and map your networks. Free software, by Influx Network.</p>
           </Dialog.Description>
           <ul className="welcome-points">
             <li>Everything you scan stays on this computer.</li>
-            {!status?.appStore && <li>Meshwork checks for new versions and lets you know when one is ready.</li>}
+            {!status?.appStore && <li>Netroom checks for new versions and lets you know when one is ready.</li>}
           </ul>
           {!status?.appStore && (
             <label className="welcome-check">
@@ -241,7 +241,7 @@ export function WelcomeNotice() {
             </label>
           )}
           <p className="welcome-legal">
-            Meshwork is free software under the{' '}
+            Netroom is free software under the{' '}
             <button className="link" onClick={() => void run(() => window.api.app.openLicense())}>
               GNU General Public License v3
             </button>
@@ -283,7 +283,7 @@ export function WhatsNewNotice() {
         <Dialog.Content className="dialog welcome">
           <img className="about-logo" src={logoUrl} alt="" />
           <Dialog.Title asChild>
-            <h2>Meshwork was updated to v{range?.to}</h2>
+            <h2>Netroom was updated to v{range?.to}</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
             <p className="muted">Here is what changed{range?.from ? ` since v${range.from}` : ''}.</p>

@@ -2,10 +2,14 @@
 import { FileSpreadsheet, FileText, ImageDown, LayoutGrid, Maximize, PanelLeftClose } from 'lucide-react';
 import type { FitViewOptions } from '@xyflow/react';
 import type { Asset, Network } from '@shared/types';
+import type { GearSnapshot } from '@shared/types';
+import type { ZabbixSnapshot } from '@shared/zabbix';
 import type { Positions, Topology } from '../map-model';
 import { FIT_ALL } from './constants';
 import { MapSection } from './MapSection';
 import type { ViewPrefs } from './prefs';
+import { summarizeNetworkStatus } from '@shared/network-status';
+import { isPhysicalPort } from '@shared/topology/ports';
 
 /** Which sections of the side panel are open, and how to open or close one. */
 export interface Sections {
@@ -59,6 +63,46 @@ export function NetworkSection({
       <span className="muted map-meta">
         {members.length} devices{risky ? ` · ${risky} with risks` : ''} · {network.cidr}
       </span>
+    </MapSection>
+  );
+}
+
+/** Live switch-port, radio-bridge and on-demand Zabbix states, separate from inferred map links. */
+export function NetworkStatusSection({ sections, toggleSection, gear, zabbix }: Sections & { gear: GearSnapshot | null; zabbix?: ZabbixSnapshot }) {
+  const summary = summarizeNetworkStatus(gear, zabbix);
+  const ports = (gear?.devices ?? []).flatMap((device) =>
+    device.interfaces.filter((iface) => isPhysicalPort(iface.name)).map((iface) => ({ device: device.sysName || device.ip, iface })),
+  );
+  const downRadios = (gear?.devices ?? []).flatMap((device) => {
+    const portByIndex = new Map(device.interfaces.map((iface) => [iface.ifIndex, iface]));
+    return device.neighbors
+      .filter((neighbor) => neighbor.capabilities?.some((capability) => capability === 'wlanAccessPoint' || capability === 'repeater'))
+      .map((neighbor) => ({ name: neighbor.sysName || neighbor.platform || neighbor.mgmtIp || 'Wireless bridge', port: neighbor.localPort, up: neighbor.localIfIndex === undefined ? undefined : portByIndex.get(neighbor.localIfIndex)?.up }))
+      .filter((bridge) => bridge.up === false);
+  });
+  const downHosts = zabbix?.hosts.filter((host) => host.enabled && host.availability === 'unavailable') ?? [];
+  const visiblePorts = [...ports.filter(({ iface }) => !iface.up), ...ports.filter(({ iface }) => iface.up)].slice(0, 10);
+  return (
+    <MapSection id="status" title="Network status" open={sections} onToggle={toggleSection}>
+      <div className="map-status-counts">
+        <span><b>{summary.portsUp}</b> ports up</span>
+        <span className={summary.portsDown ? 'critical' : ''}><b>{summary.portsDown}</b> down</span>
+      </div>
+      <div className="map-status-counts">
+        <span>{summary.radioBridgeCount - summary.radioBridgesDown} / {summary.radioBridgeCount} radio bridges up</span>
+        <span className={summary.radioBridgesDown ? 'critical' : ''}>{summary.radioBridgesDown} down</span>
+      </div>
+      {visiblePorts.length > 0 && (
+        <ul className="map-status-list" aria-label="Reported switch port states">
+          {visiblePorts.map(({ device, iface }) => <li key={`${device}-${iface.ifIndex}`}><span className={`dot ${iface.up ? 'up' : 'idle'}`} /><span className="mono">{device} · {iface.name}</span><b>{iface.up ? 'Up' : 'Down'}</b></li>)}
+        </ul>
+      )}
+      {downRadios.map((bridge, index) => <p className="map-status-alert" key={`${bridge.name}-${bridge.port}-${index}`}>Radio bridge {bridge.name} is on down port {bridge.port}.</p>)}
+      {zabbix ? (
+        <p className={`map-status-zabbix${summary.unavailableNodes ? ' critical' : ''}`}>Zabbix: {summary.unavailableNodes} unavailable · {summary.activeProblems} current problems</p>
+      ) : <p className="map-hint">Refresh data in the Zabbix module to show monitored host states here.</p>}
+      {downHosts.slice(0, 5).map((host) => <p className="map-status-alert" key={host.id}>{host.name} · unavailable</p>)}
+      {!gear?.devices.length && <p className="map-hint">Read switches over SNMP to see physical port and radio-bridge states.</p>}
     </MapSection>
   );
 }

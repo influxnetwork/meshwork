@@ -99,6 +99,7 @@ function viewMenu(): MenuItemConstructorOptions {
       { label: 'Map', accelerator: 'CmdOrCtrl+3', click: () => sendCommand('view.map') },
       { label: 'Diagnose', accelerator: 'CmdOrCtrl+4', click: () => sendCommand('view.diagnose') },
       { label: 'WiFi', accelerator: 'CmdOrCtrl+5', click: () => sendCommand('view.wifi') },
+      { label: 'Zabbix', accelerator: 'CmdOrCtrl+6', click: () => sendCommand('view.zabbix') },
       { type: 'separator' },
       { label: 'Toggle Theme', accelerator: 'CmdOrCtrl+Shift+L', click: () => sendCommand('theme.toggle') },
       { type: 'separator' },

@@ -9,6 +9,7 @@ import type { SnmpSettings, SnmpCredential, GearSnapshot, PortTraffic } from '..
 import type { LocalTarget, TargetParseResult, PingResult } from '../types/targets';
 import type { VendorAutoCheck, VendorDbStatus, VendorDbUpdateResult } from '../types/vendors';
 import type { AppInfo, UpdateMode, UpdateStatus } from '../types/app';
+import type { ZabbixConfigStatus, ZabbixSnapshot } from '../zabbix';
 
 /** API exposed to the renderer through the preload bridge. */
 export interface BridgeApi {
@@ -100,6 +101,12 @@ export interface BridgeApi {
     status(): Promise<VendorDbStatus>;
     update(): Promise<VendorDbUpdateResult>;
     setAutoCheck(every: VendorAutoCheck): Promise<VendorDbStatus>;
+  };
+  zabbix: {
+    status(): Promise<ZabbixConfigStatus>;
+    save(input: { endpoint: string; token?: string }): Promise<ZabbixConfigStatus>;
+    remove(): Promise<ZabbixConfigStatus>;
+    snapshot(): Promise<ZabbixSnapshot>;
   };
   actions: {
     /** Opens ssh://user@ip in the system's default SSH handler. */

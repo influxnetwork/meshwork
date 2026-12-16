@@ -1,6 +1,6 @@
-// meshwork-net: network probes that work inside the App Sandbox (macOS).
+// netroom-net: network probes that work inside the App Sandbox (macOS).
 //
-//   meshwork-net trace <host> [maxHops] [queries] [waitSec]
+//   netroom-net trace <host> [maxHops] [queries] [waitSec]
 //       ICMP traceroute over an unprivileged datagram socket. Writes the same text as
 //       `traceroute -n -I`: a header line on stderr, then one line per hop on stdout, e.g.
 //       " 1  10.0.0.1  1.234 ms  1.102 ms  *". Stops when the destination answers.
@@ -185,6 +185,6 @@ int main(int argc, char **argv) {
   if (argc >= 3 && strcmp(argv[1], "trace") == 0)
     return trace(argv[2], bounded(argc > 3 ? argv[3] : NULL, 30, 1, 64), bounded(argc > 4 ? argv[4] : NULL, 3, 1, 10),
                  bounded(argc > 5 ? argv[5] : NULL, 1, 1, 10));
-  fprintf(stderr, "usage: meshwork-net trace <host> [maxHops] [queries] [waitSec]\n");
+  fprintf(stderr, "usage: netroom-net trace <host> [maxHops] [queries] [waitSec]\n");
   return 2;
 }

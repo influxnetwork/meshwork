@@ -1,11 +1,12 @@
-Meshwork
+Netroom (fork of Meshwork)
 Copyright (C) 2026 Influx Network LLC
 
-Meshwork is free software: you can redistribute it and/or modify it under the terms of the GNU
+Netroom is free software: you can redistribute it and/or modify it under the terms of the GNU
 General Public License as published by the Free Software Foundation, version 3. It is
 distributed WITHOUT ANY WARRANTY; see the licence below for details.
 
-The Meshwork name and logo are not covered by this licence.
+The Netroom name and logo are not covered by this licence. Meshwork and its logo are upstream
+marks of Influx Network LLC and are not covered by this licence.
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007

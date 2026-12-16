@@ -4,7 +4,7 @@ This is the order we plan to work in. It lists versions, not dates. Each item sh
 works on real equipment, not only in unit tests. Items can move when reports from users show
 something more urgent.
 
-Meshwork is a tool for on-site work: it reads a network, explains it and documents it. That
+Netroom is a tool for on-site work: it reads a network, explains it and documents it. That
 decides what goes on this list and what stays off it.
 
 ## Next: 0.5.26
@@ -26,7 +26,7 @@ decides what goes on this list and what stays off it.
 - **VRFs**: interfaces and routes grouped by VRF, read from the standard L3VPN MIB where the
   device exposes it.
 - **Tunnels as logical links**: GRE, IPsec tunnel interfaces, WireGuard and VXLAN interfaces
-  drawn between their two ends when both ends are known to Meshwork. A tunnel to an unknown peer
+  drawn between their two ends when both ends are known to Netroom. A tunnel to an unknown peer
   is shown as leaving the network.
 
 ## 0.8: identification the community can extend
@@ -50,10 +50,10 @@ These are worth doing but are not committed to a version yet:
 
 These are deliberate choices, not gaps:
 
-- **Continuous monitoring, alerting and uptime history.** Meshwork works while you are on site;
+- **Continuous monitoring, alerting and uptime history.** Netroom works while you are on site;
   dedicated monitoring systems do this job better.
 - **Flow collection (NetFlow, sFlow, IPFIX).** It needs an always-on collector.
-- **Changing device configuration.** Meshwork reads; it never writes to the equipment it
+- **Changing device configuration.** Netroom reads; it never writes to the equipment it
   inspects.
 - **Full service-provider modelling** (MPLS label paths, EVPN, segment routing). VRFs and
   tunnels above cover what a site visit needs; carrier cores are a different product.

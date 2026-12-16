@@ -15,16 +15,16 @@ if (buildsWindows && !winSigning) {
 }
 
 const LOCATION_REASON =
-  'Meshwork shows the names of nearby Wi-Fi networks. macOS shares them only with apps that have Location access. Your location itself is not used or stored.';
+  'Netroom shows the names of nearby Wi-Fi networks. macOS shares them only with apps that have Location access. Your location itself is not used or stored.';
 
-const signed = Boolean(teamId() && envValue('MESHWORK_MAC_IDENTITY'));
+const signed = Boolean(teamId() && envValue('NETROOM_MAC_IDENTITY'));
 if (!signed && process.platform === 'darwin') {
-  console.warn('electron-builder.config: APPLE_TEAM_ID or MESHWORK_MAC_IDENTITY not set; the macOS build is not signed.');
+  console.warn('electron-builder.config: APPLE_TEAM_ID or NETROOM_MAC_IDENTITY not set; the macOS build is not signed.');
 }
 
 module.exports = {
-  appId: 'com.influxnetwork.meshwork',
-  productName: 'Meshwork',
+  appId: 'com.netroom.desktop',
+  productName: 'Netroom',
   directories: { output: 'release/${version}', buildResources: 'build' },
   files: ['out/**', '!out/signing/**', 'package.json'],
   extraResources: [
@@ -41,7 +41,7 @@ module.exports = {
     ],
     // Names the zip; the dmg sets its own name below.
     artifactName: '${productName}-${version}-${arch}-mac.${ext}',
-    identity: signed ? envValue('MESHWORK_MAC_IDENTITY') : null,
+    identity: signed ? envValue('NETROOM_MAC_IDENTITY') : null,
     hardenedRuntime: true,
     entitlements: signed ? entitlements('build/entitlements.mac.plist') : 'build/entitlements.mac.inherit.plist',
     entitlementsInherit: 'build/entitlements.mac.inherit.plist',
@@ -54,7 +54,7 @@ module.exports = {
     extendInfo: {
       NSLocationUsageDescription: LOCATION_REASON,
       NSLocationWhenInUseUsageDescription: LOCATION_REASON,
-      NSLocalNetworkUsageDescription: 'Meshwork scans the networks you choose to find devices and open services.',
+      NSLocalNetworkUsageDescription: 'Netroom scans the networks you choose to find devices and open services.',
       NSBonjourServices: ['_device-info._tcp', '_http._tcp', '_ssh._tcp', '_smb._tcp'],
     },
     notarize: signed,
@@ -81,5 +81,5 @@ module.exports = {
   dmg: { artifactName: '${productName}-${version}-${arch}.dmg' },
   afterPack: 'scripts/after-pack.cjs',
   // Update manifests (latest.yml, latest-mac.yml) point at this address; the files themselves are uploaded separately.
-  publish: { provider: 'generic', url: 'https://meshwork.influxnetwork.com/updates' },
+  publish: process.env.NETROOM_UPDATES_URL ? { provider: 'generic', url: process.env.NETROOM_UPDATES_URL } : undefined,
 };

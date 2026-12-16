@@ -1,7 +1,7 @@
 // Compiles the macOS network code for Mac App Store builds (native/macos/net) into
 // resources/bin/mac:
-//   meshwork-net        universal command-line traceroute helper
-//   meshwork-arp.node   universal Node-API module that reads the neighbour table in the main process
+//   netroom-net        universal command-line traceroute helper
+//   netroom-arp.node   universal Node-API module that reads the neighbour table in the main process
 // Only Mac App Store builds use them. Run after scripts/build-wifi-helper.mjs, which recreates
 // resources/bin/mac. Does nothing on other platforms.
 import { execFileSync } from 'node:child_process';
@@ -26,11 +26,11 @@ if (!existsSync(join(nodeInclude, 'node_api.h'))) {
 }
 
 mkdirSync(outDir, { recursive: true });
-const helper = join(outDir, 'meshwork-net');
+const helper = join(outDir, 'netroom-net');
 execFileSync('xcrun', ['clang', ...common, join(src, 'main.c'), '-o', helper], { stdio: 'inherit' });
 console.log(`net helper: ${helper}`);
 
-const addon = join(outDir, 'meshwork-arp.node');
+const addon = join(outDir, 'netroom-arp.node');
 execFileSync(
   'xcrun',
   ['clang', ...common, '-bundle', '-undefined', 'dynamic_lookup', '-I', nodeInclude, join(src, 'arp_addon.c'), join(src, 'arp_table.c'), '-o', addon],

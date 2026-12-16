@@ -16,7 +16,7 @@ const hidden = { opacity: 0 };
 /** Marks the computer the map is drawn from. */
 function YouBadge() {
   return (
-    <span className="map-you" title="You are here: this is the computer running Meshwork. The map is drawn from what it can reach.">
+    <span className="map-you" title="You are here: this is the computer running Netroom. The map is drawn from what it can reach.">
       <MapPin className="icon" aria-hidden /> You are here
     </span>
   );
@@ -25,6 +25,14 @@ function YouBadge() {
 /** The dot on a device that has risks. */
 function RiskDot({ asset }: { asset?: Asset }) {
   return asset?.risks.length ? <span className="map-risk" title={`${asset.risks.length} ${asset.risks.length === 1 ? 'risk' : 'risks'}`} /> : null;
+}
+
+function MonitorBadge({ data }: { data: DeviceData }) {
+  const monitored = data.zabbix;
+  if (!monitored) return null;
+  if (monitored.unavailable) return <span className="map-monitor down" title="Zabbix reports this host as unavailable">Down</span>;
+  if (monitored.problems) return <span className="map-monitor problem" title={`${monitored.problems} current Zabbix ${monitored.problems === 1 ? 'problem' : 'problems'}`}>!{monitored.problems}</span>;
+  return null;
 }
 
 /** The line under the name of a card: its address and vendor, as the view asks. */
@@ -144,6 +152,7 @@ export function DeviceNode({ data, selected }: NodeProps<Node<DeviceData>>) {
         {data.gateways?.length ? <SharedGateways gateways={data.gateways} /> : null}
       </div>
       <RiskDot asset={data.asset} />
+      <MonitorBadge data={data} />
       <Handle type="source" position={Position.Bottom} style={hidden} isConnectable={false} />
     </div>
   );
@@ -204,6 +213,7 @@ export function MemberNode({ data, selected }: NodeProps<Node<DeviceData>>) {
         </span>
       )}
       <RiskDot asset={a} />
+      <MonitorBadge data={data} />
     </div>
   );
 }

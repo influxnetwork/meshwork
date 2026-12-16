@@ -8,6 +8,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: '0.5.25',
     notes: [
+      'Netroom adds an orange light and dark theme, plus a network map that shows switch-port and radio-link states and marks unavailable nodes.',
+      'Zabbix integration reads hosts, triggers and current problems on request. API tokens are encrypted with the operating system key store and stay in the main process.',
       'SNMP credentials are saved once, under a name, in Settings, and each network is read with the ones chosen for it on the Map. A network whose equipment answers to different communities is read in one go: each device is asked with the one it answered to before, or with all the chosen ones at once. The Map says how many devices did not answer and names them. The community each network already had becomes a credential named after it.',
       'A device read over SNMP is typed by what it says it is, from definitions of devices kept as data, one file per maker: firewalls, access points, switches, printers, cameras, telephones, storage, UPS units, room video devices and displays. An access point or a firewall is no longer drawn as a router or a switch, and a UPS has a type and a Power group of its own. Copy details gives the identity and the description a device gave, the two values a new definition needs.',
       'Network Inventory, the drawer of a device, the CSV export and the report show the type, the system and the name a device tells of itself, read over SNMP or announced to a switch over LLDP or CDP, instead of what the scan alone guessed. After a reading, a read device also gets its MAC address from what it says of itself or what a neighbour announced, when no router table gave it.',
@@ -52,7 +54,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       'VLAN labels on cables use switch notation: U10 for an access port, U1 T10,20,99 for a trunk. Cisco switches that publish VLANs only in their own tables now show them, and two cables between the same switches are drawn separately.',
       'The map follows each router’s default route to find the ways out. A network with several sites draws each router with its own internet, side by side and joined by their link or tunnel; a site that leaves through another hangs from it. A firewall or modem that is not managed heads the map when the scan found it, and is named as the upstream next hop when it did not.',
       'A router’s VLAN subinterfaces are shown on their cable and as VLAN chips on the router, instead of as separate networks. Devices with no known switch port stay with the router of their network, and choosing a VLAN highlights the router, cables and devices that belong to it.',
-      'Networks the routers hold that were not scanned are listed beside the map with a Scan button, which adds what is found to the same network. The computer running Meshwork is marked “You are here”.',
+      'Networks the routers hold that were not scanned are listed beside the map with a Scan button, which adds what is found to the same network. The computer running Netroom is marked “You are here”.',
       'The map legend floats over the canvas, and live traffic no longer pauses on ports whose counters refresh at different times.',
       'Deleting a network while a scan was saving devices to it no longer stops the app with an error: the network cannot be deleted until the scan ends.',
     ],
@@ -80,7 +82,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     notes: [
       'Diagnose shows the public IPv4 and IPv6 addresses of the network and its internet provider when you run “Network or provider?”, ready to copy. The site visit report includes them.',
       'On the map, devices behind an access point carry a Wi-Fi mark that explains why their own traffic is not shown.',
-      'Device types now come from a set of fingerprint rules that Meshwork can grow over time. Results are the same as before, and Copy details shows which rules version classified each device.',
+      'Device types now come from a set of fingerprint rules that Netroom can grow over time. Results are the same as before, and Copy details shows which rules version classified each device.',
     ],
   },
   {
@@ -94,10 +96,10 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: '0.5.16',
     notes: [
-      'Smoother map: moving and zooming stay fluid on large maps, and over remote desktop Meshwork switches to a lighter drawing mode.',
+      'Smoother map: moving and zooming stay fluid on large maps, and over remote desktop Netroom switches to a lighter drawing mode.',
       'Live traffic reaches groups: the cable to a group moves while a device inside it is busy, and that device’s port badge pulses.',
       'Virtualization hosts: a server running virtual machines (Proxmox, VMware, Hyper-V, KVM and others) shows on its switch port with its virtual machines grouped under it, instead of as an unmanaged segment.',
-      'Copy details in a device’s drawer copies everything Meshwork knows about it as text, ready for a ticket or your notes.',
+      'Copy details in a device’s drawer copies everything Netroom knows about it as text, ready for a ticket or your notes.',
       'Fast scans ask again for devices left without a MAC address, and a scan that cannot read MAC addresses no longer splits a network in two or drops the ones already known.',
     ],
   },
@@ -114,7 +116,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     notes: [
       'Map labels no longer cover each other: a port name slides along its cable, or beside it, to stay clear of other cables’ labels.',
       'VLAN counts include every device on the network, also in the infrastructure view, and device names inside groups have more room.',
-      'Before the first scan, Meshwork asks you to confirm you own the network or are authorised to assess it.',
+      'Before the first scan, Netroom asks you to confirm you own the network or are authorised to assess it.',
     ],
   },
   {
@@ -130,7 +132,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     version: '0.5.12',
     notes: [
       'Site visit report: export a PDF from Map with your own logo and company name, findings with what to do, the network map, connectivity checks, the device inventory and a sign-off page. Every section is optional.',
-      'DHCP servers (beta): when a second server answers, Meshwork tells you which switch port it is plugged into and shows it on the map, using the switches read over SNMP.',
+      'DHCP servers (beta): when a second server answers, Netroom tells you which switch port it is plugged into and shows it on the map, using the switches read over SNMP.',
       'Map warns about network loops: a switch that hears itself on two ports, with the ports to unplug.',
       'Live ping shows each echo’s time and value when you point at the chart, and Stop now keeps the chart as it is.',
     ],
@@ -153,16 +155,16 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
   {
     version: '0.5.9',
-    notes: ['Updates install in the background: Restart to update reopens Meshwork on the new version, with no installer screens.'],
+    notes: ['Updates install in the background: Restart to update reopens Netroom on the new version, with no installer screens.'],
   },
   {
     version: '0.5.8',
-    notes: ['After each update, Meshwork now shows what changed in the new version.'],
+    notes: ['After each update, Netroom now shows what changed in the new version.'],
   },
   {
     version: '0.5.7',
     notes: [
-      'Meshwork checks for new versions and can install them for you. Choose how in Settings → Updates.',
+      'Netroom checks for new versions and can install them for you. Choose how in Settings → Updates.',
       'The Windows installer shows the licence agreement.',
     ],
   },
