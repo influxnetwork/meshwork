@@ -1,5 +1,5 @@
 // Compiles the macOS Wi-Fi helper (native/macos/wifi) into a universal background app bundle at
-// resources/bin/mac/MeshworkWiFi.app. Does nothing on other platforms.
+// resources/bin/mac/NetroomWiFi.app. Does nothing on other platforms.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,15 +14,15 @@ const root = join(import.meta.dirname, '..');
 const source = join(root, 'native', 'macos', 'wifi', 'main.swift');
 const plist = join(root, 'native', 'macos', 'wifi', 'Info.plist');
 const outDir = join(root, 'resources', 'bin', 'mac');
-const bundle = join(outDir, 'MeshworkWiFi.app');
-const out = join(bundle, 'Contents', 'MacOS', 'meshwork-wifi');
+const bundle = join(outDir, 'NetroomWiFi.app');
+const out = join(bundle, 'Contents', 'MacOS', 'netroom-wifi');
 const work = mkdtempSync(join(tmpdir(), 'wifi-helper-'));
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(join(bundle, 'Contents', 'MacOS'), { recursive: true });
 copyFileSync(plist, join(bundle, 'Contents', 'Info.plist'));
 const slices = ['arm64', 'x86_64'].map((arch) => {
-  const slice = join(work, `meshwork-wifi-${arch}`);
+  const slice = join(work, `netroom-wifi-${arch}`);
   execFileSync(
     'xcrun',
     [

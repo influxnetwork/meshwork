@@ -8,7 +8,7 @@ export function ServerPort({ offer }: { offer: DhcpOfferResult }) {
   if (!loc) return <span className="muted">—</span>;
   if (!loc.mac && !loc.where) {
     return loc.unknownCount ? (
-      <span className="muted" title="Its MAC address could not be read, and several unknown devices are on the switches, so Meshwork does not guess which one it is.">
+      <span className="muted" title="Its MAC address could not be read, and several unknown devices are on the switches, so Netroom does not guess which one it is.">
         Not pinned down: {loc.unknownCount} unknown devices
       </span>
     ) : (
@@ -35,7 +35,7 @@ export function ServerPort({ offer }: { offer: DhcpOfferResult }) {
 
 /**
  * What the technician can do to learn where each server is plugged in: scan the network, then let
- * Meshwork read the switches over SNMP. Shown when more than one server answered.
+ * Netroom read the switches over SNMP. Shown when more than one server answered.
  */
 export function LocateNote({ locate }: { locate: DhcpCheckResult['locate'] }) {
   const setView = useStore((s) => s.setView);
@@ -44,7 +44,7 @@ export function LocateNote({ locate }: { locate: DhcpCheckResult['locate'] }) {
     locate.status === 'no-scan' ? (
       <>
         <li>
-          Scan this network in <b>Discover</b>, so Meshwork knows its devices.
+          Scan this network in <b>Discover</b>, so Netroom knows its devices.
         </li>
         <li>
           In <b>Map</b>, choose <b>Set up SNMP…</b> and enter the read-only community configured on the switches.
@@ -64,7 +64,7 @@ export function LocateNote({ locate }: { locate: DhcpCheckResult['locate'] }) {
       {steps ? (
         <>
           <p>
-            <b>Find which switch port each server is plugged into.</b> Meshwork can ask the network&apos;s managed switches where each server is connected. To do that:
+            <b>Find which switch port each server is plugged into.</b> Netroom can ask the network&apos;s managed switches where each server is connected. To do that:
           </p>
           <ol>{steps}</ol>
           <p className="muted">Without managed switches, the list above still shows every server; you will need to trace its cable by hand.</p>

@@ -13,6 +13,7 @@ import { evaluateRisks } from '@shared/risks';
 import { withWhatWasRead } from '@shared/told-by-reading';
 import { ipv4Number } from '@shared/net/ipv4';
 import { CredentialStore } from './credential-store';
+import { ZabbixConfigStore } from './zabbix-config-store';
 import { MIGRATIONS, type Migration } from './inventory-migrations';
 import { ASSET_SELECT, keyFor, splitRanges, toAsset, toNetwork, type AssetRow, type NetworkRow } from './inventory-rows';
 
@@ -27,6 +28,7 @@ export class Inventory {
   private db: DatabaseSync;
   /** The saved SNMP credentials, kept in the same database. */
   readonly credentials: CredentialStore;
+  readonly zabbixConfig: ZabbixConfigStore;
   /** Network → the devices of its stored reading and when it was taken, parsed once per reading. */
   private readings = new Map<string, { at: string; devices: GearDevice[] }>();
 
@@ -48,6 +50,7 @@ export class Inventory {
       }
     }
     this.credentials = new CredentialStore(this.db);
+    this.zabbixConfig = new ZabbixConfigStore(this.db);
   }
 
   private row(sql: string, ...params: (string | number | null)[]): AssetRow | undefined {

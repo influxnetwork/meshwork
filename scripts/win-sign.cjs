@@ -9,10 +9,10 @@
  *   AZURE_TENANT_ID              directory (tenant) ID of the app registration
  *   AZURE_CLIENT_ID              application (client) ID of the app registration
  *   AZURE_CLIENT_SECRET          client secret of the app registration
- *   MESHWORK_WIN_SIGN_ENDPOINT   signing endpoint of the account's region, e.g. eus.codesigning.azure.net
- *   MESHWORK_WIN_SIGN_ACCOUNT    signing account name
- *   MESHWORK_WIN_SIGN_PROFILE    certificate profile name
- *   MESHWORK_WIN_PUBLISHER       optional: common name of the certificate; when set, installed
+ *   NETROOM_WIN_SIGN_ENDPOINT   signing endpoint of the account's region, e.g. eus.codesigning.azure.net
+ *   NETROOM_WIN_SIGN_ACCOUNT   signing account name
+ *   NETROOM_WIN_SIGN_PROFILE   certificate profile name
+ *   NETROOM_WIN_PUBLISHER       optional: common name of the certificate; when set, installed
  *                                copies accept an update only if it is signed with that name
  *
  * With none of the six required values set the build is left unsigned. With only some of them
@@ -26,14 +26,14 @@ const REQUIRED = [
   'AZURE_TENANT_ID',
   'AZURE_CLIENT_ID',
   'AZURE_CLIENT_SECRET',
-  'MESHWORK_WIN_SIGN_ENDPOINT',
-  'MESHWORK_WIN_SIGN_ACCOUNT',
-  'MESHWORK_WIN_SIGN_PROFILE',
+  'NETROOM_WIN_SIGN_ENDPOINT',
+  'NETROOM_WIN_SIGN_ACCOUNT',
+  'NETROOM_WIN_SIGN_PROFILE',
 ];
 const TOKEN_SCOPE = 'https://codesigning.azure.net/.default';
 const TIMESTAMP_URL = 'http://timestamp.acs.microsoft.com';
 /** Name of the variable the access token is handed to jsign in, so it never shows in the process list. */
-const TOKEN_VARIABLE = 'MESHWORK_WIN_SIGN_TOKEN';
+const TOKEN_VARIABLE = 'NETROOM_WIN_SIGN_TOKEN';
 /** A token is asked for again when it has less than this left, in milliseconds. */
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 /** Longest wait for the sign-in answer, in milliseconds. */
@@ -59,10 +59,10 @@ function signingSettings(env = process.env) {
     tenantId: value('AZURE_TENANT_ID'),
     clientId: value('AZURE_CLIENT_ID'),
     clientSecret: value('AZURE_CLIENT_SECRET'),
-    endpoint: value('MESHWORK_WIN_SIGN_ENDPOINT').replace(/^https?:\/\//i, '').replace(/\/.*$/, ''),
-    account: value('MESHWORK_WIN_SIGN_ACCOUNT'),
-    profile: value('MESHWORK_WIN_SIGN_PROFILE'),
-    publisher: value('MESHWORK_WIN_PUBLISHER') || undefined,
+    endpoint: value('NETROOM_WIN_SIGN_ENDPOINT').replace(/^https?:\/\//i, '').replace(/\/.*$/, ''),
+    account: value('NETROOM_WIN_SIGN_ACCOUNT'),
+    profile: value('NETROOM_WIN_SIGN_PROFILE'),
+    publisher: value('NETROOM_WIN_PUBLISHER') || undefined,
   };
 }
 

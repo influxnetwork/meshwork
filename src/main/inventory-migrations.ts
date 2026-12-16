@@ -134,6 +134,13 @@ export const MIGRATIONS: Migration[] = [
   'alter table networks add column also_scanned text;',
   // v6: SNMP credentials kept in one place, chosen per network and remembered per device.
   moveToCredentials,
+  // v7: one Zabbix endpoint and a system-key-store-encrypted API token.
+  `create table zabbix_config (
+     id              integer primary key check (id = 1),
+     endpoint        text not null,
+     encrypted_token text not null,
+     updated_at      text not null
+   );`,
 ];
 
 /**

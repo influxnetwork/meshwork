@@ -50,7 +50,7 @@ const merged = {};
 let published;
 const counts = [];
 for (const list of LISTS) {
-  const res = await fetch(BASE + list.path, { headers: { 'user-agent': 'Meshwork build (vendor table)' } });
+  const res = await fetch(BASE + list.path, { headers: { 'user-agent': 'Netroom build (vendor table)' } });
   if (!res.ok) throw new Error(`${list.registry}: the IEEE site answered ${res.status}`);
   if (list.registry === 'MA-L') published = res.headers.get('last-modified') ?? new Date().toUTCString();
   const shape = new RegExp(`^[0-9A-F]{${list.digits}}$`);

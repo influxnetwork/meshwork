@@ -18,7 +18,7 @@ export type FlowSource = Omit<NodeContext, 'inVlan' | 'vlanColor'> & {
  * outside it.
  */
 export function useFlow(topo: Topology, source: FlowSource) {
-  const { layout, saved, assets, unscanned, scanning, scanNetwork, toggleGroup, loopAt, traffic, liveOn, vlanFilter, showVlan, showIp, showVendor, clients } = source;
+  const { layout, saved, assets, unscanned, scanning, scanNetwork, toggleGroup, loopAt, traffic, liveOn, vlanFilter, showVlan, showIp, showVendor, clients, zabbixByAddress } = source;
   const [nodes, setNodes] = useState<Node[]>([]);
   const vlanColor = useCallback((id: number) => vlanColorOf(topo.vlans, id), [topo.vlans]);
   const inVlan = useMemo(() => (vlanFilter === undefined ? undefined : vlanMembers(topo, vlanFilter, assets)), [vlanFilter, topo, assets]);
@@ -29,8 +29,8 @@ export function useFlow(topo: Topology, source: FlowSource) {
   );
 
   useEffect(() => {
-    setNodes(flowNodes(topo, { layout, saved, assets, inVlan, unscanned, scanning, scanNetwork, toggleGroup, loopAt, vlanColor, traffic, liveOn, vlanFilter, showVlan, showIp, showVendor }));
-  }, [topo, layout, saved, assets, showIp, showVendor, toggleGroup, inVlan, vlanColor, traffic, liveOn, vlanFilter, showVlan, unscanned, scanning, scanNetwork, loopAt]);
+    setNodes(flowNodes(topo, { layout, saved, assets, inVlan, unscanned, scanning, scanNetwork, toggleGroup, loopAt, vlanColor, traffic, liveOn, vlanFilter, showVlan, showIp, showVendor, zabbixByAddress }));
+  }, [topo, layout, saved, assets, showIp, showVendor, toggleGroup, inVlan, vlanColor, traffic, liveOn, vlanFilter, showVlan, unscanned, scanning, scanNetwork, loopAt, zabbixByAddress]);
 
   const groupRate = useCallback((ports?: { ip: string; ifIndex: number }[]) => groupRateOf(traffic, ports), [traffic]);
   const edges: Edge[] = useMemo(

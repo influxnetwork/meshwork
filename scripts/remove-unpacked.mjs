@@ -1,6 +1,6 @@
 // Removes the unpacked app folders electron-builder leaves next to the installers of the current
 // version. Only the installers and update files are kept: the Mac's app search would otherwise list
-// every unpacked app as one more Meshwork.
+// every unpacked app as one more Netroom.
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Activity, Layers, Moon, Radar, Settings, Sun, Waypoints, Wifi } from 'lucide-react';
+import { Activity, Layers, Moon, Radar, Settings, Sun, Waypoints, Wifi, ChartNoAxesCombined } from 'lucide-react';
 import { cleanError, useStore, type View } from './store';
 import { Toasts } from './ui';
 import { Discover } from './Discover';
@@ -9,8 +9,9 @@ import { Wifi as WifiPage } from './Wifi';
 import { MapView } from './MapView';
 import { SettingsDialog } from './Settings';
 import { Diagnose } from './Diagnose';
+import { Zabbix } from './Zabbix';
 import { UpdateChip, useUpdateFeed, useUpdates, WelcomeNotice, WhatsNewNotice } from './Updates';
-import logoUrl from './assets/logo.png';
+import logoUrl from './assets/netroom.svg';
 
 // In the order of a site visit: find the devices, keep them, draw them, troubleshoot, then the air.
 const MODULES: { id: View; label: string; icon: typeof Radar; ready: boolean }[] = [
@@ -19,9 +20,10 @@ const MODULES: { id: View; label: string; icon: typeof Radar; ready: boolean }[]
   { id: 'map', label: 'Map', icon: Waypoints, ready: true },
   { id: 'diagnose', label: 'Diagnose', icon: Activity, ready: true },
   { id: 'wifi', label: 'WiFi', icon: Wifi, ready: true },
+  { id: 'zabbix', label: 'Zabbix', icon: ChartNoAxesCombined, ready: true },
 ];
 
-const TITLES: Record<View, string> = { map: 'Map', discover: 'Discover', inventory: 'Network Inventory', diagnose: 'Diagnose', wifi: 'WiFi' };
+const TITLES: Record<View, string> = { map: 'Map', discover: 'Discover', inventory: 'Network Inventory', diagnose: 'Diagnose', wifi: 'WiFi', zabbix: 'Zabbix' };
 
 export function App() {
   const view = useStore((s) => s.view);
@@ -54,6 +56,7 @@ export function App() {
         else if (command === 'view.wifi') s.setView('wifi');
         else if (command === 'view.map') s.setView('map');
         else if (command === 'view.diagnose') s.setView('diagnose');
+        else if (command === 'view.zabbix') s.setView('zabbix');
         else if (command === 'theme.toggle') s.toggleTheme();
         else if (command === 'inventory.reload') void s.load();
         else if (command === 'settings.open') setSettingsOpen(true);
@@ -73,14 +76,14 @@ export function App() {
       <header className="titlebar">
         <div className="brand">
           <img className="logo" src={logoUrl} alt="" />
-          Meshwork
+          Netroom
         </div>
         <span className="muted">/</span>
         <span className="crumbs">{TITLES[view]}</span>
         <div className="tb-right">
           <UpdateChip />
           {info?.version && (
-            <button className="app-version" title="About Meshwork" aria-label={`About Meshwork, version ${info.version}`} onClick={() => setAboutOpen(true)}>
+            <button className="app-version" title="About Netroom" aria-label={`About Netroom, version ${info.version}`} onClick={() => setAboutOpen(true)}>
               v{info.version}
             </button>
           )}
@@ -117,7 +120,7 @@ export function App() {
       </nav>
 
       <main className="main">
-        {view === 'discover' ? <Discover /> : view === 'wifi' ? <WifiPage /> : view === 'map' ? <MapView /> : view === 'diagnose' ? <Diagnose /> : <Inventory />}
+        {view === 'discover' ? <Discover /> : view === 'wifi' ? <WifiPage /> : view === 'map' ? <MapView /> : view === 'diagnose' ? <Diagnose /> : view === 'zabbix' ? <Zabbix onOpenSettings={() => setSettingsOpen(true)} /> : <Inventory />}
       </main>
       <Toasts />
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} version={info?.version} />
@@ -138,7 +141,7 @@ function AboutDialog({ open, onOpenChange, version }: { open: boolean; onOpenCha
         <Dialog.Content className="dialog about">
           <img className="about-logo" src={logoUrl} alt="" />
           <Dialog.Title asChild>
-            <h2>Meshwork</h2>
+            <h2>Netroom</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
             <p className="muted">Version {version ?? '—'}</p>
@@ -146,11 +149,9 @@ function AboutDialog({ open, onOpenChange, version }: { open: boolean; onOpenCha
           <p className="about-copy">© {new Date().getFullYear()} Influx Network LLC</p>
           <p className="about-by">
             Free software, GPL-3.0 ·{' '}
-            <a href="https://meshwork.influxnetwork.com" target="_blank" rel="noreferrer">
-              meshwork.influxnetwork.com
-            </a>
+            <a href="https://github.com/influxnetwork/meshwork" target="_blank" rel="noreferrer">Original project on GitHub</a>
           </p>
-          <p className="about-note">Meshwork is built with open-source software. Their licences and copyright notices ship with the app.</p>
+          <p className="about-note">Netroom is a GPL-3.0 fork of Meshwork by Influx Network. Third-party licences and copyright notices ship with the app.</p>
           <div className="row">
             <button className="btn" onClick={() => void window.api.app.openLicense().catch((err: unknown) => toast('error', cleanError(err)))}>
               Licence

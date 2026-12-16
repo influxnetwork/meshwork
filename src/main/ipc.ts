@@ -15,6 +15,8 @@ import { registerSwitchPort } from './ipc/switch-port';
 import { ScannerHost } from './scanner-host';
 import { createCredentialService, type Vault } from './snmp-credentials';
 import { createSnmpService } from './snmp-service';
+import { ZabbixService } from './zabbix';
+import { registerZabbix } from './ipc/zabbix';
 
 /** The system key store; what it encrypts is kept as base64 text. */
 const keyStore: Vault = {
@@ -28,6 +30,7 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined, inventor
   const scanner = new ScannerHost(inventory, send);
   const credentials = createCredentialService(inventory.credentials, keyStore);
   const snmp = createSnmpService(inventory, credentials);
+  const zabbix = new ZabbixService(inventory.zabbixConfig, keyStore);
 
   registerApp();
   registerScan(scanner);
@@ -39,6 +42,7 @@ export function registerIpc(getWindow: () => BrowserWindow | undefined, inventor
   registerActions();
   registerDiagnose({ getWindow, inventory, readSnmp: snmp.readSnmp, snmpReady: (id) => credentials.settings(id).configured });
   registerSwitchPort(getWindow);
+  registerZabbix(zabbix);
 
   return scanner;
 }

@@ -32,7 +32,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { MAX_DEVICES, readFrom, type CaptureEvent, type CapturePlatform, type CaptureRequest, type PortFrame } from './capture';
 
 const CAPTURE_PREFIX = 'switch-port-capture-';
-const SESSION_NAME = 'MeshworkSwitchPort';
+const SESSION_NAME = 'NetroomSwitchPort';
 const SCRIPT_FILE = 'listen.ps1';
 /** Where LLDP and CDP are sent: the CDP address and the three LLDP ones. */
 const ADDRESSES = ['01-00-0c-cc-cc-cc', '01-80-c2-00-00-0e', '01-80-c2-00-00-03', '01-80-c2-00-00-00'];

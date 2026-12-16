@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   // Shipped code is minified: smaller, and without comments or long identifiers.
   main: {
+    define: { 'process.env.NETROOM_UPDATES_URL': JSON.stringify(process.env.NETROOM_UPDATES_URL ?? '') },
     build: {
       minify: true,
       rollupOptions: {

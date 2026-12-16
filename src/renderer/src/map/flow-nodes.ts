@@ -24,6 +24,7 @@ export interface NodeContext {
   /** Bits per second by port ("ip|ifIndex"), read while `liveOn`. */
   traffic: Map<string, number>;
   liveOn: boolean;
+  zabbixByAddress: Map<string, { unavailable: boolean; problems: number }>;
   vlanFilter?: number;
   showVlan: (vlan: number) => void;
   showIp: boolean;
@@ -49,6 +50,11 @@ function groupNode(n: MapNode, c: NodeContext, base: Base): Node {
   return { ...base, type: 'cluster', selectable: false, data, style: { width: size?.w, height: size?.h } };
 }
 
+function zabbixStatus(n: MapNode, c: NodeContext) {
+  const address = n.ip ?? (n.assetId ? c.assets[n.assetId]?.ip : undefined) ?? '';
+  return c.zabbixByAddress.get(address.toLowerCase());
+}
+
 /** What the card of a device shows. */
 function deviceData(n: MapNode, c: NodeContext): DeviceData {
   return {
@@ -71,6 +77,7 @@ function deviceData(n: MapNode, c: NodeContext): DeviceData {
     vlanColor: n.vlan && n.vlan !== 1 ? c.vlanColor(n.vlan) : undefined,
     rate: n.traffic && c.liveOn ? c.traffic.get(`${n.traffic.ip}|${n.traffic.ifIndex}`) : undefined,
     wireless: n.wireless,
+    zabbix: zabbixStatus(n, c),
     routes: n.routes?.flatMap((r) => (r.vlan !== undefined ? [{ vlan: r.vlan, network: r.network, port: r.port, color: c.vlanColor(r.vlan) }] : [])),
     shownVlan: c.vlanFilter,
     onVlan: c.showVlan,

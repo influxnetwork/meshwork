@@ -34,7 +34,7 @@ export async function renderMap(getNodes: () => Node[], format: 'png' | 'svg', c
   const line = credit ? document.createElement('div') : undefined;
   if (line) {
     line.className = 'map-export-credit';
-    line.textContent = 'Made with Meshwork · meshwork.influxnetwork.com';
+    line.textContent = 'Made with Netroom · GPL-3.0';
     line.style.left = `${bounds.x + bounds.width}px`;
     line.style.top = `${bounds.y + bounds.height + pad / 2}px`;
     el.appendChild(line);

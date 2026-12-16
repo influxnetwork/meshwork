@@ -100,4 +100,10 @@ export const CHANNEL = {
     openLocationSettings: 'wifi:openLocationSettings',
     scan: 'wifi:scan',
   },
+  zabbix: {
+    remove: 'zabbix:remove',
+    save: 'zabbix:save',
+    snapshot: 'zabbix:snapshot',
+    status: 'zabbix:status',
+  },
 } as const;

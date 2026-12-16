@@ -11,7 +11,7 @@ export async function openAcknowledgements(): Promise<void> {
   if (error) throw new Error(`Could not open the licences: ${error}`);
 }
 
-/** Opens the licence terms of Meshwork itself in the system's text viewer. */
+/** Opens the licence terms of Netroom itself in the system's text viewer. */
 export async function openLicense(): Promise<void> {
   const file = app.isPackaged
     ? join(process.resourcesPath, 'licenses', 'LICENSE.txt')

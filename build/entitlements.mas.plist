@@ -6,7 +6,7 @@
   <key>com.apple.security.app-sandbox</key><true/>
   <!-- Shared container for the app's own helper processes. -->
   <key>com.apple.security.application-groups</key>
-  <array><string>__APPLE_TEAM_ID__.com.influxnetwork.meshwork</string></array>
+  <array><string>__APPLE_TEAM_ID__.com.netroom.desktop</string></array>
   <!-- Scans, SNMP, DNS, port tests, traceroute. -->
   <key>com.apple.security.network.client</key><true/>
   <!-- DHCP server test (UDP 67/68) and discovery replies. -->

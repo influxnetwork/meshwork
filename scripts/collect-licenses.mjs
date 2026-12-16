@@ -147,7 +147,7 @@ if (refused.length) {
 
 const rule = '-'.repeat(78);
 const lines = [
-  'Meshwork includes the following third-party software.',
+  'Netroom includes the following third-party software.',
   'Each component is used under the licence shown; its full licence text follows.',
   'The Electron and Chromium licences are in LICENSE.electron.txt and LICENSES.chromium.html.',
   '',

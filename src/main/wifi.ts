@@ -17,8 +17,8 @@ import { fromHelper, netshNeedsLocation, parseNetshInterface, parseNetshNetworks
 /** The background helper app bundle (macOS). */
 function helperBundle(): string {
   return app.isPackaged
-    ? join(process.resourcesPath, 'bin', 'MeshworkWiFi.app')
-    : join(import.meta.dirname, '..', '..', 'resources', 'bin', 'mac', 'MeshworkWiFi.app');
+    ? join(process.resourcesPath, 'bin', 'NetroomWiFi.app')
+    : join(import.meta.dirname, '..', '..', 'resources', 'bin', 'mac', 'NetroomWiFi.app');
 }
 
 /**
@@ -31,7 +31,7 @@ async function runHelper(command: 'scan' | 'authorize', timeoutMs: number): Prom
   if (isAppStoreBuild()) {
     // A sandboxed app cannot hand its helper a file to write through Launch Services; the helper
     // runs as a child process instead, inheriting the app's sandbox and its Location access.
-    return run(join(bundle, 'Contents', 'MacOS', 'meshwork-wifi'), [command], timeoutMs);
+    return run(join(bundle, 'Contents', 'MacOS', 'netroom-wifi'), [command], timeoutMs);
   }
   const dir = mkdtempSync(join(tmpdir(), 'wifi-'));
   const out = join(dir, 'out.json');

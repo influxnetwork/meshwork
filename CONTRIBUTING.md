@@ -1,13 +1,13 @@
-# Contributing to Meshwork
+# Contributing to Netroom
 
-Thank you for helping. Meshwork is a tool for on-site network work, so the most valuable
+Thank you for helping. Netroom is a tool for on-site network work, so the most valuable
 contributions come from real equipment.
 
-## Reporting a device or switch Meshwork gets wrong
+## Reporting a device or switch Netroom gets wrong
 
 Open an issue and include:
 
-- what Meshwork showed and what the device actually is (make, model, firmware);
+- what Netroom showed and what the device actually is (make, model, firmware);
 - the output of **Copy details** from the device's drawer (remove anything private first:
   names, serial numbers, public addresses);
 - for map problems, the switch model and firmware, and which ports are involved.

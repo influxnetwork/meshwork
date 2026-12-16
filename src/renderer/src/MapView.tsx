@@ -37,13 +37,14 @@ import { useFocus } from './map/use-focus';
 import { useMapExport } from './map/use-map-export';
 import { useFindings, useMapModel } from './map/use-map-model';
 import { useFlow } from './map/use-flow';
-import { ArrangeSection, NetworkSection, SideHeader, ViewSection } from './map/SidePanel';
+import { ArrangeSection, NetworkSection, NetworkStatusSection, SideHeader, ViewSection } from './map/SidePanel';
 import { LoopAlerts, MismatchAlerts, UnscannedNotice } from './map/SideAlerts';
 import { SnmpSection, silentGear } from './map/SnmpSection';
 import { VlanSection } from './map/VlanSection';
 import { Legend } from './map/Legend';
 import { MapDrawer } from './map/MapDrawer';
 import { FIT } from './map/constants';
+import { zabbixStatusByAddress } from '@shared/zabbix';
 
 // ---------------------------------------------------------------- nodes
 
@@ -89,6 +90,7 @@ function clickNode(n: Node, act: ClickActions): void {
 
 function MapCanvas() {
   const assets = useStore((s) => s.assets);
+  const zabbixSnapshot = useStore((s) => s.zabbixSnapshot);
   const theme = useStore((s) => s.theme);
   const { fitView } = useReactFlow();
 
@@ -109,6 +111,7 @@ function MapCanvas() {
   const liveOn = prefs.live && snmp.configured && !!gear?.devices.length;
   useLiveTraffic(liveOn, currentId, gear, setTraffic);
   const selfIps = useSelfIps(currentId);
+  const zabbixByAddress = useMemo(() => zabbixStatusByAddress(zabbixSnapshot), [zabbixSnapshot]);
 
   const { members, topo, layout, fullTopo, facts, searchIndex, connections, fullIndex, connectionByAsset } = useMapModel({ network, assets, prefs, gear, selfIps });
   // The devices of the network are the addresses a reading asks.
@@ -136,6 +139,7 @@ function MapCanvas() {
     showIp: prefs.ip,
     showVendor: prefs.vendor,
     clients: prefs.clients,
+    zabbixByAddress,
   });
 
   // Fits the drawing whenever another network or view is shown.
@@ -162,6 +166,7 @@ function MapCanvas() {
           <SideHeader setSideHidden={setSideHidden} />
 
           <NetworkSection sections={sections} toggleSection={toggleSection} network={network} sorted={sorted} members={members} chooseNetwork={chooseNetwork} closeDrawer={closeDrawer} />
+          <NetworkStatusSection sections={sections} toggleSection={toggleSection} gear={gear} zabbix={zabbixSnapshot} />
 
           <LoopAlerts loops={loops} gearNodeId={gearNodeId} focusNode={focusNode} />
 

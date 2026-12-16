@@ -61,7 +61,7 @@ export function NodeDetail({
   facts: NodeFacts;
   gear?: GearFacts;
   connection?: ConnectionRow;
-  /** One line on where Meshwork learned about the device. */
+  /** One line on where Netroom learned about the device. */
   note: string;
   /** Devices drawn behind it (for a segment or access point). */
   behind?: number;

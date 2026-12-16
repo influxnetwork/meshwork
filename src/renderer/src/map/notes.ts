@@ -6,7 +6,7 @@ export function gearSource(n: MapNode): 'snmp' | 'lldp' | 'cdp' {
   return n.managed ? 'snmp' : n.announcedVia === 'CDP' ? 'cdp' : 'lldp';
 }
 
-/** Where Meshwork learned about a device that is not in the inventory. */
+/** Where Netroom learned about a device that is not in the inventory. */
 export function nodeNote(n: MapNode): string {
   if (n.kind === 'gateway') return "The network's gateway, taken from this computer's settings or the switches. Scan this network in Discover to add it to the inventory.";
   if (n.id.startsWith('segment:above:')) return 'The switch below heard other devices on the port that leads to the device above. A port is one cable, so something that does not answer SNMP joins them: an unmanaged switch or a hub.';

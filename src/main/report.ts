@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const PRINT_TIMEOUT_MS = 60_000;
 
 export async function printPdf(html: string): Promise<Buffer> {
-  const file = join(app.getPath('temp'), `meshwork-report-${process.pid}-${Date.now()}.html`);
+  const file = join(app.getPath('temp'), `netroom-report-${process.pid}-${Date.now()}.html`);
   writeFileSync(file, html, 'utf8');
   const win = new BrowserWindow({
     show: false,

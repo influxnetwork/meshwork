@@ -1,8 +1,8 @@
 /**
  * Mac App Store builds run inside the App Sandbox, which blocks the system traceroute and hides
  * the ARP table from the system `arp` tool. Those builds bundle native/macos/net:
- * - `meshwork-net`, a helper that traces from inside the app and prints `traceroute -n -I` text;
- * - `meshwork-arp.node`, a module that reads the ARP table inside the calling process and returns
+ * - `netroom-net`, a helper that traces from inside the app and prints `traceroute -n -I` text;
+ * - `netroom-arp.node`, a module that reads the ARP table inside the calling process and returns
  *   `arp -an` text. macOS shows hardware addresses only to a process that holds the
  *   topology-observation entitlement itself, so it must run in the app's main process.
  * Both print the same text as the system tools, so the existing parsers read them unchanged.
@@ -16,7 +16,7 @@ export function isAppStoreBuild(): boolean {
 
 /** Path of the bundled traceroute helper in a Mac App Store build; undefined in every other build. */
 export function sandboxNetHelper(): string | undefined {
-  return isAppStoreBuild() ? join(process.resourcesPath, 'bin', 'meshwork-net') : undefined;
+  return isAppStoreBuild() ? join(process.resourcesPath, 'bin', 'netroom-net') : undefined;
 }
 
 interface ArpModule {
@@ -38,6 +38,6 @@ export function loadArpModule(path: string): ArpModule {
  */
 export function sandboxArpText(): string | undefined {
   if (!isAppStoreBuild()) return undefined;
-  arpModule ??= loadArpModule(join(process.resourcesPath, 'bin', 'meshwork-arp.node'));
+  arpModule ??= loadArpModule(join(process.resourcesPath, 'bin', 'netroom-arp.node'));
   return arpModule.arpTable();
 }

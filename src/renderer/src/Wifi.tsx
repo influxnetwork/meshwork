@@ -28,7 +28,7 @@ function useLocationAccess(scan: () => Promise<void>) {
     try {
       const state = await window.api.wifi.authorize();
       if (state === 'authorized') toast('success', 'Location access allowed. Network names appear on the next scan.');
-      else if (state === 'denied') toast('error', 'Location access is off for Meshwork Wi-Fi. Turn it on in System Settings.');
+      else if (state === 'denied') toast('error', 'Location access is off for Netroom Wi-Fi. Turn it on in System Settings.');
       await scan();
     } catch (err) {
       toast('error', cleanError(err));

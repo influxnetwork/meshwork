@@ -21,7 +21,7 @@ export function AuthorisedDialog({ open, onOpenChange, onConfirm }: { open: bool
           </Dialog.Title>
           <Dialog.Description asChild>
             <p>
-              Meshwork sends probes to every address in the range and reads network equipment. Use it only on networks and devices you own or are authorised to assess. Scanning
+              Netroom sends probes to every address in the range and reads network equipment. Use it only on networks and devices you own or are authorised to assess. Scanning
               without permission can be against the law where you are.
             </p>
           </Dialog.Description>

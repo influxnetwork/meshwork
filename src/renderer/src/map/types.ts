@@ -26,6 +26,8 @@ export interface DeviceData extends Record<string, unknown> {
   network?: string;
   /** Traffic on a contained device's switch port, in bits per second. */
   rate?: number;
+  /** Monitoring state correlated by IP address from the latest on-demand Zabbix refresh. */
+  zabbix?: { unavailable: boolean; problems: number };
   /** Switch port a contained device was learned on, and the power it draws from it. */
   port?: string;
   poe?: boolean;

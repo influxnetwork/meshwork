@@ -132,7 +132,7 @@ function Servers({ result }: { result: DhcpCheckResult }) {
       <ServersVerdict n={n} listenedMs={result.listenedMs} />
       {n === 0 && platform === 'win32' && (
         <p className="dg-hint muted">
-          If Windows asked whether Meshwork may use networks and the answer was Cancel, the replies are blocked. Allow Meshwork in Windows Security → Firewall &amp; network protection → Allow an app through firewall, then run the test again.
+          If Windows asked whether Netroom may use networks and the answer was Cancel, the replies are blocked. Allow Netroom in Windows Security → Firewall &amp; network protection → Allow an app through firewall, then run the test again.
         </p>
       )}
       {n > 1 && <LocateNote locate={result.locate} />}

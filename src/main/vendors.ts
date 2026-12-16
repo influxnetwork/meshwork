@@ -107,7 +107,7 @@ function recordCheck(now: string) {
 
 function fetchIeee(path: string, method: 'GET' | 'HEAD' = 'GET') {
   // The IEEE site turns away requests without a descriptive client name.
-  return net.fetch(IEEE_BASE + path, { method, headers: { 'user-agent': `Meshwork/${app.getVersion()} (vendor database update)` } });
+  return net.fetch(IEEE_BASE + path, { method, headers: { 'user-agent': `Netroom/${app.getVersion()} (vendor database update)` } });
 }
 
 /** Version label of a copy built from lists published on `date`. */

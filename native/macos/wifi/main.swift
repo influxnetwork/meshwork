@@ -1,8 +1,8 @@
 // Wi-Fi helper for macOS. Prints one JSON document on stdout.
 //
-//   meshwork-wifi scan       current connection and nearby networks (default)
-//   meshwork-wifi status     Location authorisation only
-//   meshwork-wifi authorize  asks for Location access, waits for the answer, prints the status
+//   netroom-wifi scan       current connection and nearby networks (default)
+//   netroom-wifi status     Location authorisation only
+//   netroom-wifi authorize  asks for Location access, waits for the answer, prints the status
 //
 // macOS only reveals network names (SSID) and access point addresses (BSSID) to processes with
 // Location access; without it those fields are null and everything else is still reported.
