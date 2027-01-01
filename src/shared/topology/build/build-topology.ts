@@ -111,7 +111,10 @@ function withGear(b: Builder, input: GearInput): { topology: Topology; holderOf:
   const heard = drawNeighbours({ ...gear, ...ways }, draft);
   const known = { ...gear, ...ways, ...heard };
   completeCableEnds(known, draft);
-  joinSilentSwitches(known, draft);
+  const inferredBehind = joinSilentSwitches(known, draft);
+  if (inferredBehind.size) {
+    known.behind = new Map([...known.behind, ...inferredBehind]);
+  }
   const netNodes = drawRoutedNetworks(known, draft);
   mergeBundles(known, draft.cabling);
   const tree = walkTrees(known, draft);

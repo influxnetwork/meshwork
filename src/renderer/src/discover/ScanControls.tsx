@@ -3,31 +3,31 @@ import { useEffect, useState } from 'react';
 import { CircleCheck, CircleDashed, CircleHelp, Loader, Play, Plus, Square } from 'lucide-react';
 import type { LocalTarget, PortProfile, ScanPhase } from '@shared/types';
 import { useStore } from '../store';
+import { useI18n, type TranslationKey } from '../i18n';
 import { AUTHORISED_KEY, AuthorisedDialog } from './AuthorisedDialog';
 import { TargetEditor } from './TargetEditor';
 import { splitTokens } from './targets';
 
-const PHASES: { id: Exclude<ScanPhase, 'done'>; label: string }[] = [
-  { id: 'liveness', label: 'Finding devices' },
-  { id: 'names', label: 'Names & MAC' },
-  { id: 'ports', label: 'Open ports' },
-  { id: 'identify', label: 'Ask devices' },
-  { id: 'analysis', label: 'Classify & check risks' },
+const PHASES: { id: Exclude<ScanPhase, 'done'>; labelKey: TranslationKey }[] = [
+  { id: 'liveness', labelKey: 'disc.phase.liveness' },
+  { id: 'names', labelKey: 'disc.phase.names' },
+  { id: 'ports', labelKey: 'disc.phase.ports' },
+  { id: 'identify', labelKey: 'disc.phase.identify' },
+  { id: 'analysis', labelKey: 'disc.phase.analysis' },
 ];
 
-const PROFILES: { id: PortProfile; label: string }[] = [
-  { id: 'top', label: 'Common ports (~110)' },
-  { id: 'all', label: 'All ports (1–65535)' },
-  { id: 'custom', label: 'Custom ports…' },
-  { id: 'none', label: 'Find devices only (no port scan)' },
+const PROFILES: { id: PortProfile; labelKey: TranslationKey }[] = [
+  { id: 'top', labelKey: 'disc.profile.top' },
+  { id: 'all', labelKey: 'disc.profile.all' },
+  { id: 'custom', labelKey: 'disc.profile.custom' },
+  { id: 'none', labelKey: 'disc.profile.none' },
 ];
 
-/** One-line explanation under the selector of what each port profile checks. */
-const PROFILE_HINT: Record<PortProfile, string> = {
-  top: 'Checks about 110 common ports per device: SSH, Telnet, web, file sharing, printers, remote desktop, databases and more.',
-  all: 'Checks all 65,535 ports per device: seconds for most devices, a few minutes for each one behind a firewall.',
-  custom: 'Checks only the ports you list.',
-  none: 'Only finds which devices are up. Ports noticed while doing so are shown, but most ports (Telnet, FTP, databases…) are not checked.',
+const PROFILE_HINT_KEYS: Record<PortProfile, TranslationKey> = {
+  top: 'disc.profileHint.top',
+  all: 'disc.profileHint.all',
+  custom: 'disc.profileHint.custom',
+  none: 'disc.profileHint.none',
 };
 
 /** How many addresses the targets cover, or why they cannot be scanned. */
@@ -92,11 +92,12 @@ function progressOf(scan: Scan): { phaseIndex: number; pct: number } {
 
 /** The ports of the custom profile. */
 function CustomPorts({ disabled }: { disabled: boolean }) {
+  const { t } = useI18n();
   const customPorts = useStore((s) => s.settings.customPorts);
   const setSettings = useStore((s) => s.setSettings);
   return (
     <div className="suggest">
-      <span className="muted">Ports</span>
+      <span className="muted">{t('disc.ports')}</span>
       <div className="input" style={{ width: 320 }}>
         <input
           className="mono"
@@ -104,7 +105,7 @@ function CustomPorts({ disabled }: { disabled: boolean }) {
           disabled={disabled}
           onChange={(e) => setSettings({ customPorts: e.target.value })}
           placeholder="22, 80, 443, 8000-8100"
-          aria-label="Custom ports"
+          aria-label={t('disc.customPortsLabel')}
         />
       </div>
     </div>
@@ -113,20 +114,21 @@ function CustomPorts({ disabled }: { disabled: boolean }) {
 
 /** Under the targets while no scan runs: how many addresses they cover, what the port profile checks, and the networks of this computer to add. */
 function TargetHints({ count, local }: { count: Count; local: LocalTarget[] }) {
+  const { t } = useI18n();
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const tokens = splitTokens(settings.targets);
   const suggestions = local.filter((l) => !tokens.includes(l.cidr));
   return (
     <div className="suggest">
-      {count.error ? <span style={{ color: 'var(--danger-text)' }}>{count.error}</span> : <span className="muted">{count.n.toLocaleString()} addresses</span>}
+      {count.error ? <span style={{ color: 'var(--danger-text)' }}>{count.error}</span> : <span className="muted">{t('disc.addresses', { count: count.n.toLocaleString() })}</span>}
       <span className="profile-hint">
         <CircleHelp className="icon" />
-        {PROFILE_HINT[settings.portProfile]}
+        {t(PROFILE_HINT_KEYS[settings.portProfile])}
       </span>
       {suggestions.map((l) => (
         <button key={l.iface + l.cidr} className="chip" onClick={() => setSettings({ targets: [...tokens, l.cidr].join('; ') })}>
-          <Plus className="icon" /> {l.cidr} <span className="muted">{l.iface} · this computer</span>
+          <Plus className="icon" /> {l.cidr} <span className="muted">{l.iface} · {t('disc.thisComputer')}</span>
         </button>
       ))}
     </div>
@@ -143,18 +145,19 @@ function phaseState(scan: Scan, i: number, phaseIndex: number): 'done' | 'run' |
 
 /** How far the scan is: what it is doing, the bar, and its phases. */
 function ScanProgress({ scan }: { scan: Scan }) {
+  const { t } = useI18n();
   const p = scan.progress;
   const { phaseIndex, pct } = progressOf(scan);
   return (
     <div style={{ padding: '4px 14px 14px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 7 }}>
         <span>
-          <b>{scan.running ? 'Scanning' : scan.summary?.status === 'cancelled' ? 'Stopped' : 'Finished'}</b>
+          <b>{scan.running ? t('disc.scanning') : scan.summary?.status === 'cancelled' ? t('disc.statusStopped') : t('disc.statusFinished')}</b>
           {scan.running && p && phaseIndex >= 0 && (
             <span className="muted">
               {' '}
-              · {PHASES[phaseIndex]?.label.toLowerCase()} {p.done.toLocaleString()} of {p.total.toLocaleString()}
-              {p.phase === 'ports' ? ' checks' : ''}
+              · {t(PHASES[phaseIndex]!.labelKey).toLowerCase()} {p.done.toLocaleString()} {t('disc.of')} {p.total.toLocaleString()}
+              {p.phase === 'ports' ? ` ${t('disc.checks')}` : ''}
             </span>
           )}
         </span>
@@ -170,7 +173,7 @@ function ScanProgress({ scan }: { scan: Scan }) {
           return (
             <span key={ph.id} className={`phase ${state}`}>
               <Icon className="icon" />
-              {ph.label}
+              {t(ph.labelKey)}
             </span>
           );
         })}
@@ -180,6 +183,7 @@ function ScanProgress({ scan }: { scan: Scan }) {
 }
 
 export function ScanControls() {
+  const { t } = useI18n();
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const scan = useStore((s) => s.scan);
@@ -198,21 +202,21 @@ export function ScanControls() {
           value={settings.portProfile}
           disabled={scan.running}
           onChange={(e) => setSettings({ portProfile: e.target.value as PortProfile })}
-          aria-label="Ports to scan"
+          aria-label={t('disc.portsToScan')}
         >
           {PROFILES.map((x) => (
             <option key={x.id} value={x.id}>
-              {x.label}
+              {t(x.labelKey)}
             </option>
           ))}
         </select>
         {scan.running ? (
           <button className="btn danger" onClick={() => void cancel()}>
-            <Square className="icon" /> Stop scan
+            <Square className="icon" /> {t('disc.stopScan')}
           </button>
         ) : (
           <button className="btn primary" disabled={!canStart} onClick={() => void start()}>
-            <Play className="icon" /> Start scan
+            <Play className="icon" /> {t('disc.startScan')}
           </button>
         )}
       </div>

@@ -14,26 +14,28 @@ import { DhcpTool } from './diagnose/DhcpTool';
 import { SwitchPortTool } from './diagnose/SwitchPortTool';
 import { useCanListen } from './diagnose/use-can-listen';
 import { onTraceEvent, useDiagnose, useSuggestions } from './diagnose/state';
+import { useI18n, type TranslationKey } from './i18n';
 
 // Subscribed once for the life of the window, so a trace keeps updating while another module is shown.
 window.api.diagnose.onTrace(onTraceEvent);
 
-const TOOLS = [
-  { id: 'check', label: 'Network or provider?' },
-  { id: 'trace', label: 'Traceroute' },
-  { id: 'ping', label: 'Live ping' },
-  { id: 'ports', label: 'Port test' },
-  { id: 'dns', label: 'DNS lookup' },
-  { id: 'mtu', label: 'Path MTU' },
-  { id: 'dhcp', label: 'DHCP servers', beta: true },
-  { id: 'switchport', label: 'Switch port', beta: true },
-] as const;
+const TOOLS: { id: 'check' | 'trace' | 'ping' | 'ports' | 'dns' | 'mtu' | 'dhcp' | 'switchport'; labelKey: TranslationKey; beta?: true }[] = [
+  { id: 'check', labelKey: 'diag.tab.check' },
+  { id: 'trace', labelKey: 'diag.tab.trace' },
+  { id: 'ping', labelKey: 'diag.tab.ping' },
+  { id: 'ports', labelKey: 'diag.tab.ports' },
+  { id: 'dns', labelKey: 'diag.tab.dns' },
+  { id: 'mtu', labelKey: 'diag.tab.mtu' },
+  { id: 'dhcp', labelKey: 'diag.tab.dhcp', beta: true },
+  { id: 'switchport', labelKey: 'diag.tab.switchport', beta: true },
+];
 type ToolId = (typeof TOOLS)[number]['id'];
 
 /** Tool shown when Diagnose opens again in the same session. */
 let lastTool: ToolId = 'check';
 
 export function Diagnose() {
+  const { t: tr } = useI18n();
   const [tool, setTool] = useState<ToolId>(lastTool);
   const suggestions = useSuggestions();
   const choose = (id: ToolId) => {
@@ -61,11 +63,11 @@ export function Diagnose() {
     <div className="page dg-page">
       <div className="page-h">
         <div>
-          <h1>Diagnose</h1>
-          <p>Find where a connection breaks, from this computer out to the internet.</p>
+          <h1>{tr('diag.title')}</h1>
+          <p>{tr('diag.subtitle')}</p>
         </div>
       </div>
-      <div className="dg-tabs" role="tablist" aria-label="Diagnose tools" onKeyDown={onKey}>
+      <div className="dg-tabs" role="tablist" aria-label={tr('diag.toolsLabel')} onKeyDown={onKey}>
         {tools.map((t) => (
           <button
             key={t.id}
@@ -76,8 +78,8 @@ export function Diagnose() {
             tabIndex={tool === t.id ? 0 : -1}
             onClick={() => choose(t.id)}
           >
-            {t.label}
-            {'beta' in t && <span className="beta-tag">Beta</span>}
+            {tr(t.labelKey)}
+            {t.beta && <span className="beta-tag">{tr('diag.beta')}</span>}
           </button>
         ))}
       </div>

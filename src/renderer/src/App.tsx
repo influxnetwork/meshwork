@@ -10,20 +10,22 @@ import { MapView } from './MapView';
 import { SettingsDialog } from './Settings';
 import { Diagnose } from './Diagnose';
 import { UpdateChip, useUpdateFeed, useUpdates, WelcomeNotice, WhatsNewNotice } from './Updates';
+import { t, useI18n, type TranslationKey } from './i18n';
 import logoUrl from './assets/logo.png';
 
 // In the order of a site visit: find the devices, keep them, draw them, troubleshoot, then the air.
-const MODULES: { id: View; label: string; icon: typeof Radar; ready: boolean }[] = [
-  { id: 'discover', label: 'Discover', icon: Radar, ready: true },
-  { id: 'inventory', label: 'Network Inventory', icon: Layers, ready: true },
-  { id: 'map', label: 'Map', icon: Waypoints, ready: true },
-  { id: 'diagnose', label: 'Diagnose', icon: Activity, ready: true },
-  { id: 'wifi', label: 'WiFi', icon: Wifi, ready: true },
+const MODULES: { id: View; labelKey: TranslationKey; icon: typeof Radar; ready: boolean }[] = [
+  { id: 'discover', labelKey: 'nav.discover', icon: Radar, ready: true },
+  { id: 'inventory', labelKey: 'nav.inventory', icon: Layers, ready: true },
+  { id: 'map', labelKey: 'nav.map', icon: Waypoints, ready: true },
+  { id: 'diagnose', labelKey: 'nav.diagnose', icon: Activity, ready: true },
+  { id: 'wifi', labelKey: 'nav.wifi', icon: Wifi, ready: true },
 ];
 
-const TITLES: Record<View, string> = { map: 'Map', discover: 'Discover', inventory: 'Network Inventory', diagnose: 'Diagnose', wifi: 'WiFi' };
+const TITLE_KEYS: Record<View, TranslationKey> = { map: 'nav.map', discover: 'nav.discover', inventory: 'nav.inventory', diagnose: 'nav.diagnose', wifi: 'nav.wifi' };
 
 export function App() {
+  const { locale, t: tr } = useI18n();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const theme = useStore((s) => s.theme);
@@ -45,6 +47,10 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
   useEffect(
     () =>
       window.menu.onCommand((command) => {
@@ -62,7 +68,7 @@ export function App() {
           void window.api.updates.check().then(useUpdates.getState().set, () => undefined);
         }
         else if (command === 'inventory.export') {
-          void window.api.inventory.exportCsv().then((path) => path && s.toast('success', `Exported devices to ${path}`));
+          void window.api.inventory.exportCsv().then((path) => path && s.toast('success', t('inv.exportedAllToast', { path })));
         }
       }),
     [],
@@ -76,40 +82,40 @@ export function App() {
           Meshwork
         </div>
         <span className="muted">/</span>
-        <span className="crumbs">{TITLES[view]}</span>
+        <span className="crumbs">{tr(TITLE_KEYS[view])}</span>
         <div className="tb-right">
           <UpdateChip />
           {info?.version && (
-            <button className="app-version" title="About Meshwork" aria-label={`About Meshwork, version ${info.version}`} onClick={() => setAboutOpen(true)}>
+            <button className="app-version" title={tr('titlebar.about')} aria-label={tr('titlebar.aboutVersion', { version: info.version })} onClick={() => setAboutOpen(true)}>
               v{info.version}
             </button>
           )}
           {scanning && (
             <button className="chip" onClick={() => setView('discover')}>
-              <Radar className="icon" style={{ color: 'var(--accent)' }} /> Scanning…
+              <Radar className="icon" style={{ color: 'var(--accent)' }} /> {tr('titlebar.scanning')}
             </button>
           )}
-          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
+          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label={tr('titlebar.settings')} title={tr('titlebar.settings')}>
             <Settings className="icon" />
           </button>
-          <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+          <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? tr('titlebar.lightTheme') : tr('titlebar.darkTheme')}>
             {theme === 'dark' ? <Sun className="icon" /> : <Moon className="icon" />}
           </button>
         </div>
       </header>
 
-      <nav className="rail" aria-label="Modules">
+      <nav className="rail" aria-label={tr('nav.modules')}>
         {MODULES.map((m) => (
           <button
             key={m.id}
             className={view === m.id ? 'active' : ''}
             disabled={!m.ready}
-            aria-label={m.label}
+            aria-label={tr(m.labelKey)}
             aria-current={view === m.id ? 'page' : undefined}
             onClick={() => m.ready && setView(m.id)}
           >
             <m.icon className="icon" />
-            <span className="tip">{m.label}</span>
+            <span className="tip">{tr(m.labelKey)}</span>
             {m.id === 'discover' && scanning && view !== 'discover' && <span className="badge" />}
           </button>
         ))}

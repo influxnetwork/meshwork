@@ -1,62 +1,73 @@
 /** The parts of the Network Inventory page: its heading, its filters and its table. */
-import { Download, Layers, Radar, Search, ShieldAlert, Sparkle, X } from 'lucide-react';
+import { Download, Layers, Radar, Search, ShieldAlert, Sparkle, Upload, X } from 'lucide-react';
 import type { DeviceType } from '@shared/types';
 import { useStore } from '../store';
+import { useI18n } from '../i18n';
 import { EmptyState, PortChips, V6Pill, relativeTime, typeLabel } from '../ui';
 import { DeviceCell, MacCell, RiskCell } from './cells';
 import { SortHeader } from './SortHeader';
 import type { InventoryList } from './use-inventory-list';
 
 /** Shown in place of the page while the inventory holds no device. */
-export function NoDevices() {
+export function NoDevices({ onImport }: { onImport: () => Promise<void> }) {
+  const { t } = useI18n();
   const setView = useStore((s) => s.setView);
   return (
     <div className="page">
       <div className="page-h">
         <div>
-          <h1>Inventory</h1>
-          <p>Every device you discover is kept here, across scans.</p>
+          <h1>{t('inv.titleEmpty')}</h1>
+          <p>{t('inv.emptySubtitle')}</p>
         </div>
       </div>
       <div className="panel">
         <EmptyState
           icon={Radar}
-          title="No devices yet"
+          title={t('inv.noDevices')}
           action={
-            <button className="btn primary" onClick={() => setView('discover')}>
-              <Radar className="icon" /> Go to Discover
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn primary" onClick={() => setView('discover')}>
+                <Radar className="icon" /> {t('inv.goDiscover')}
+              </button>
+              <button className="btn" onClick={() => void onImport()}>
+                <Upload className="icon" /> {t('inv.import')}
+              </button>
+            </div>
           }
         >
-          Run a scan to fill your inventory. Devices are remembered between scans so you can see what is new.
+          {t('inv.noDevicesDesc')}
         </EmptyState>
       </div>
     </div>
   );
 }
 
-/** The heading: the network listed, how many devices it has and when it was last scanned, with the export of the list. */
-export function InventoryHeader({ list, exportCsv }: { list: InventoryList; exportCsv: () => Promise<void> }) {
+/** The heading: the network listed, how many devices it has and when it was last scanned, with import and export actions. */
+export function InventoryHeader({ list, exportCsv, importFile }: { list: InventoryList; exportCsv: () => Promise<void>; importFile: () => Promise<void> }) {
+  const { t } = useI18n();
   const { network, networks, all, lastScan } = list;
   return (
     <div className="page-h">
       <div>
-        <h1>Network Inventory</h1>
+        <h1>{t('inv.title')}</h1>
         <p>
           {network ? (
             <>
               <span className="mono">{network.cidr}</span>
-              {network.gatewayIp ? ` · router ${network.gatewayIp}` : ''} · {all.length} devices
+              {network.gatewayIp ? ` · router ${network.gatewayIp}` : ''} · {t('inv.devicesCount', { count: all.length })}
             </>
           ) : (
-            `${networks.length} ${networks.length === 1 ? 'network' : 'networks'} · ${all.length} devices`
+            `${networks.length === 1 ? t('inv.networkSingle') : t('inv.networksCount', { count: networks.length })} · ${t('inv.devicesCount', { count: all.length })}`
           )}
-          {lastScan ? ` · last scan ${relativeTime(lastScan)}` : ''}
+          {lastScan ? ` · ${t('inv.lastScan', { time: relativeTime(lastScan) })}` : ''}
         </p>
       </div>
-      <div className="right">
+      <div className="right" style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" onClick={() => void importFile()}>
+          <Upload className="icon" /> {t('inv.import')}
+        </button>
         <button className="btn" onClick={() => void exportCsv()}>
-          <Download className="icon" /> Export CSV
+          <Download className="icon" /> {t('inv.export')}
         </button>
       </div>
     </div>
@@ -65,6 +76,7 @@ export function InventoryHeader({ list, exportCsv }: { list: InventoryList; expo
 
 /** The search box, the filters by risk and by novelty, the type, and how many devices are shown. */
 export function InventoryFilters({ list }: { list: InventoryList }) {
+  const { t } = useI18n();
   const { all, rows, types, query, setQuery, filter, setFilter, type, setType } = list;
   const withRisks = all.filter((a) => a.risks.length).length;
   const fresh = all.filter((a) => a.isNew).length;
@@ -76,40 +88,40 @@ export function InventoryFilters({ list }: { list: InventoryList }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-          placeholder="Search name, IP, MAC, vendor, port…"
-          aria-label="Search devices"
+          placeholder={t('inv.searchPlaceholder')}
+          aria-label={t('inv.searchLabel')}
         />
         {query && (
-          <button className="input-clear" aria-label="Clear search" title="Clear search" onClick={() => setQuery('')}>
+          <button className="input-clear" aria-label={t('inv.clearSearch')} title={t('inv.clearSearch')} onClick={() => setQuery('')}>
             <X className="icon" />
           </button>
         )}
       </div>
       <button className="chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-        <Layers className="icon" /> All
+        <Layers className="icon" /> {t('inv.filterAll')}
       </button>
       <button className="chip" aria-pressed={filter === 'risks'} onClick={() => setFilter('risks')}>
-        <ShieldAlert className="icon" /> Has risks · {withRisks}
+        <ShieldAlert className="icon" /> {t('inv.filterRisks', { count: withRisks })}
       </button>
       <button className="chip" aria-pressed={filter === 'new'} onClick={() => setFilter('new')}>
-        <Sparkle className="icon" /> New · {fresh}
+        <Sparkle className="icon" /> {t('inv.filterNew', { count: fresh })}
       </button>
       <select
         className="select"
         style={{ height: 24, fontSize: 12, backgroundPosition: 'calc(100% - 14px) 10px, calc(100% - 9px) 10px' }}
         value={type}
         onChange={(e) => setType(e.target.value as DeviceType | 'any')}
-        aria-label="Device type"
+        aria-label={t('inv.typeLabel')}
       >
-        <option value="any">Any type</option>
-        {types.map((t) => (
-          <option key={t} value={t}>
-            {typeLabel(t)}
+        <option value="any">{t('inv.anyType')}</option>
+        {types.map((devType) => (
+          <option key={devType} value={devType}>
+            {typeLabel(devType)}
           </option>
         ))}
       </select>
       <span className="muted" style={{ marginLeft: 'auto', fontSize: 12 }}>
-        {rows.length} shown
+        {t('inv.shown', { count: rows.length })}
       </span>
     </div>
   );
@@ -117,17 +129,18 @@ export function InventoryFilters({ list }: { list: InventoryList }) {
 
 /** The table of devices: a click on a row opens that device. Over every network, each row tells its network. */
 export function InventoryTable({ list, selectedId, select }: { list: InventoryList; selectedId?: string; select: (id: string) => void }) {
+  const { t } = useI18n();
   const { rows, sort, setSort, network, networkName } = list;
   return (
     <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
-            <SortHeader sort={sort} setSort={setSort} column="name" label="Device" />
-            <SortHeader sort={sort} setSort={setSort} column="ip" label="IP address" />
-            <SortHeader sort={sort} setSort={setSort} column="vendor" label="MAC · vendor" />
-            <th>Open ports</th>
-            <SortHeader sort={sort} setSort={setSort} column="risk" label="Risk" />
+            <SortHeader sort={sort} setSort={setSort} column="name" label={t('inv.col.device')} />
+            <SortHeader sort={sort} setSort={setSort} column="ip" label={t('inv.col.ip')} />
+            <SortHeader sort={sort} setSort={setSort} column="vendor" label={t('inv.col.macVendor')} />
+            <th>{t('inv.col.openPorts')}</th>
+            <SortHeader sort={sort} setSort={setSort} column="risk" label={t('inv.col.risk')} />
           </tr>
         </thead>
         <tbody>
@@ -151,8 +164,8 @@ export function InventoryTable({ list, selectedId, select }: { list: InventoryLi
         </tbody>
       </table>
       {rows.length === 0 && (
-        <EmptyState icon={Search} title="No matching devices">
-          Try a different search or filter.
+        <EmptyState icon={Search} title={t('inv.noMatch')}>
+          {t('inv.noMatchDesc')}
         </EmptyState>
       )}
     </div>

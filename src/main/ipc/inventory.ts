@@ -1,7 +1,10 @@
 /** Handlers of scans and of the inventory they fill. */
 import { dialog, ipcMain, type BrowserWindow } from 'electron';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { CHANNEL } from '@shared/ipc/channels';
+import { DEVICE_TYPES, type DeviceType } from '@shared/types';
+import { parseDevicesFile } from '@shared/import-devices';
+import type { AssetPatch } from '@shared/ipc/bridge';
 import { describeTargets, localTargets } from '../../node/targets';
 import { assetsToCsv, sortByIp, type Inventory } from '../inventory';
 import { requestLocalNetworkAccess } from '../local-network';
@@ -17,6 +20,26 @@ export function registerScan(scanner: ScannerHost): void {
     return { runId: scanner.start(valid) };
   });
   ipcMain.handle(CHANNEL.scan.cancel, (_e, runId: unknown) => scanner.cancel(String(runId)));
+}
+
+async function importFromDialog(getWindow: () => BrowserWindow | undefined, inventory: Inventory, networkId: unknown) {
+  const win = getWindow();
+  const options = {
+    title: 'Import devices (CSV or JSON)',
+    properties: ['openFile' as const],
+    filters: [
+      { name: 'CSV & JSON', extensions: ['csv', 'json'] },
+      { name: 'CSV', extensions: ['csv'] },
+      { name: 'JSON', extensions: ['json'] },
+    ],
+  };
+  const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  if (canceled || !filePaths[0]) return null;
+  const filePath = filePaths[0];
+  if (statSync(filePath).size > 20_000_000) throw new Error('The import file is too large (max 20 MB).');
+  const parsed = parseDevicesFile(readFileSync(filePath, 'utf8'), filePath);
+  const result = inventory.importDevices(parsed.entries, typeof networkId === 'string' && networkId ? networkId : undefined);
+  return { filePath, format: parsed.format, total: parsed.entries.length + parsed.errors, ...result, errors: parsed.errors };
 }
 
 export function registerInventory(getWindow: () => BrowserWindow | undefined, inventory: Inventory, scanner: ScannerHost): void {
@@ -52,5 +75,13 @@ export function registerInventory(getWindow: () => BrowserWindow | undefined, in
     const names = Object.fromEntries(inventory.networks().map((n) => [n.id, n.name]));
     writeFileSync(filePath, '﻿' + assetsToCsv(selected, names));
     return filePath;
+  });
+  ipcMain.handle(CHANNEL.inventory.importFile, (_e, networkId: unknown) => importFromDialog(getWindow, inventory, networkId));
+  ipcMain.handle(CHANNEL.inventory.updateAsset, (_e, id: unknown, rawPatch: unknown) => {
+    const p = rawPatch && typeof rawPatch === 'object' ? (rawPatch as Record<string, unknown>) : {};
+    const type = typeof p.type === 'string' && (DEVICE_TYPES as readonly string[]).includes(p.type) ? (p.type as DeviceType) : undefined;
+    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+    const patch: AssetPatch = { type, hostname: str(p.hostname, 120), location: str(p.location, 120), notes: str(p.notes, 1000) };
+    return inventory.updateAsset(String(id), patch);
   });
 }

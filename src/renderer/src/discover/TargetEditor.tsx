@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { useStore } from '../store';
+import { useI18n } from '../i18n';
 import { splitTokens } from './targets';
 
 export function TargetEditor({ disabled }: { disabled: boolean }) {
+  const { t: tr } = useI18n();
   const targets = useStore((s) => s.settings.targets);
   const setSettings = useStore((s) => s.setSettings);
   const [draft, setDraft] = useState('');
@@ -48,10 +50,10 @@ export function TargetEditor({ disabled }: { disabled: boolean }) {
   return (
     <div className="box" onClick={() => inputRef.current?.focus()}>
       {tokens.map((t) => (
-        <span key={t} className={`tchip ${invalid.has(t) || oversized.has(t) ? 'bad' : ''}`} title={invalid.has(t) ? 'Not a valid IP, range or CIDR block' : oversized.has(t) ? 'Too many addresses for one scan' : undefined}>
+        <span key={t} className={`tchip ${invalid.has(t) || oversized.has(t) ? 'bad' : ''}`} title={invalid.has(t) ? tr('disc.targetInvalid') : oversized.has(t) ? tr('disc.targetTooLarge') : undefined}>
           {t}
           {!disabled && (
-            <button aria-label={`Remove ${t}`} onClick={() => remove(t)}>
+            <button aria-label={`${t}`} onClick={() => remove(t)}>
               <X className="icon" />
             </button>
           )}
@@ -68,8 +70,8 @@ export function TargetEditor({ disabled }: { disabled: boolean }) {
           e.preventDefault();
           commit(e.clipboardData.getData('text'));
         }}
-        placeholder={tokens.length ? 'Add IP, range or CIDR…' : 'e.g. 192.168.1.0/24, 10.0.0.1-50, 172.16.5.10'}
-        aria-label="Scan targets"
+        placeholder={tokens.length ? tr('disc.targetPlaceholderAdd') : tr('disc.targetPlaceholder')}
+        aria-label={tr('disc.targetLabel')}
         spellCheck={false}
       />
     </div>

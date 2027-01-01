@@ -1,8 +1,10 @@
-import { Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import type { DeviceDetailsInput } from '@shared/device-details';
 import type { Asset, DeviceType } from '@shared/types';
 import type { ConnectionRow } from '../map-model';
 import { cleanError, useStore } from '../store';
+import { t, useI18n } from '../i18n';
 import { DeviceTile, SeverityBadge, displayName, typeLabel } from '../ui';
 import { ConnectionSection, connectionDetails } from './ConnectionSection';
 import { DetailActions, SshForm, useSshForm } from './DetailActions';
@@ -10,9 +12,10 @@ import { FactRows, Names, OpenPorts, Risks, WhyType } from './DetailFacts';
 import { DeviceSectionTitle } from './DeviceSectionTitle';
 import type { GearFacts } from './GearRows';
 import { PingPanel } from './PingPanel';
+import { EditAssetForm } from './EditAssetForm';
 import { usePing } from './use-ping';
 
-const RISK_LABEL = { high: 'High risk', medium: 'Medium risk', low: 'Low risk' } as const;
+const RISK_LABEL = { high: () => t('detail.riskHigh'), medium: () => t('detail.riskMedium'), low: () => t('detail.riskLow') } as const;
 
 /** What the drawer of an inventory device is given. */
 interface DetailProps {
@@ -67,7 +70,7 @@ function DetailHead({ asset, gear, type, onClose }: { asset: Asset; gear?: GearF
           {asset.mac ? ` · ${asset.mac}` : ''}
         </p>
         <p style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {top && <SeverityBadge severity={top.severity}>{RISK_LABEL[top.severity]}</SeverityBadge>}
+          {top && <SeverityBadge severity={top.severity}>{RISK_LABEL[top.severity]()}</SeverityBadge>}
           <span className="chip static" style={{ height: 20 }}>
             {typeLabel(type)}
           </span>
@@ -92,11 +95,13 @@ function DetailHead({ asset, gear, type, onClose }: { asset: Asset; gear?: GearF
  * `onClose` adds a close button and is used when the inspector floats over another page.
  */
 export function Detail({ asset, gear, connection, onClose, className }: DetailProps) {
+  const { t: tr } = useI18n();
   const remove = useStore((s) => s.removeAsset);
   const toast = useStore((s) => s.toast);
   const networkName = useStore((s) => s.networks.find((n) => n.id === asset.networkId)?.name);
   const { pinging, pingResult, pingOpen, ping, closePing } = usePing();
   const ssh = useSshForm(asset.id);
+  const [editing, setEditing] = useState(false);
 
   const run = async (fn: () => Promise<unknown>) => {
     try {
@@ -120,6 +125,15 @@ export function Detail({ asset, gear, connection, onClose, className }: DetailPr
 
       <div className="insp-body">
         <DeviceSectionTitle details={() => assetDetails(asset, type, gear, connection)} />
+        {editing ? (
+          <EditAssetForm key={asset.id} asset={asset} onDone={() => setEditing(false)} />
+        ) : (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+            <button className="btn sm" onClick={() => setEditing(true)}>
+              <Pencil className="icon" /> {tr('detail.edit')}
+            </button>
+          </div>
+        )}
         <FactRows asset={asset} gear={gear} type={type} networkName={networkName} />
 
         {connection && <ConnectionSection row={connection} />}
@@ -131,7 +145,7 @@ export function Detail({ asset, gear, connection, onClose, className }: DetailPr
 
         <div style={{ marginTop: 22 }}>
           <button className="btn sm ghost" style={{ color: 'var(--danger-text)' }} onClick={() => void remove(asset.id)}>
-            <Trash2 className="icon" /> Remove from inventory
+            <Trash2 className="icon" /> {tr('detail.deleteDevice')}
           </button>
         </div>
       </div>

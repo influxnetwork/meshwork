@@ -20,7 +20,7 @@ export interface ReportBranding {
 }
 
 export type ReportSection = 'cover' | 'findings' | 'map' | 'connectivity' | 'inventory' | 'signoff';
-export type ReportPaper = 'letter' | 'a4';
+export type ReportPaper = 'letter' | 'a4' | 'a3';
 
 export interface ReportOptions {
   sections: ReportSection[];
@@ -172,7 +172,7 @@ const font = (url: string | undefined) => (url && /^data:(font\/woff2|applicatio
 
 /** Page width and height in inches for a paper and orientation. */
 export function pageSize(paper: ReportPaper, landscape: boolean): { w: number; h: number } {
-  const p = paper === 'a4' ? { w: 8.27, h: 11.69 } : { w: 8.5, h: 11 };
+  const p = paper === 'a3' ? { w: 11.69, h: 16.54 } : paper === 'a4' ? { w: 8.27, h: 11.69 } : { w: 8.5, h: 11 };
   return landscape ? { w: p.h, h: p.w } : p;
 }
 
@@ -442,7 +442,7 @@ export function buildReportHtml(data: ReportData, options: ReportOptions): strin
   const map = data.map && image(data.map.dataUrl) ? data.map : undefined;
   const mapLandscape = options.mapOrientation === 'landscape' || (options.mapOrientation === 'auto' && !!map && map.width / map.height > 1.15);
   const mapPage = pageSize(options.paper, mapLandscape);
-  const paperName = options.paper === 'a4' ? 'A4' : 'letter';
+  const paperName = options.paper === 'a3' ? 'A3' : options.paper === 'a4' ? 'A4' : 'letter';
   const company = b.company.trim();
   const head = [company, data.title].filter(Boolean).join(' · ');
   const foot = b.credit ? 'Prepared with Meshwork' : '';

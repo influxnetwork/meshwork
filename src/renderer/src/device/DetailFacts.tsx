@@ -1,5 +1,6 @@
 /** What the drawer of an inventory device lists: its facts, why it has its type, its risks, ports and names. */
 import type { Asset, DeviceType } from '@shared/types';
+import { useI18n } from '../i18n';
 import { Copyable, SeverityBadge, relativeTime, typeLabel } from '../ui';
 import { GearRows, gearVia, type GearFacts } from './GearRows';
 import { ObservedRows } from './ObservedRows';
@@ -35,15 +36,16 @@ function Ipv6Rows({ asset }: { asset: Asset }) {
 
 /** The type of a device and where it comes from: what the device says, else the confidence of the scan. */
 function TypeRow({ asset, gear, type }: Shown) {
+  const { t } = useI18n();
   return (
     <>
-      <dt>Type</dt>
+      <dt>{t('detail.type')}</dt>
       <dd>
         {typeLabel(type)}
         {gear && type !== (asset.scanned?.type ?? asset.type) ? (
           <span className="muted"> · {gearVia(gear.source)}</span>
         ) : (
-          asset.typeConfidence > 0 && <span className="muted"> · {Math.round(asset.typeConfidence * 100)}% confidence</span>
+          asset.typeConfidence > 0 && <span className="muted"> · {t('detail.confidence', { pct: Math.round(asset.typeConfidence * 100) })}</span>
         )}
       </dd>
     </>
@@ -52,24 +54,37 @@ function TypeRow({ asset, gear, type }: Shown) {
 
 /** The operating system, the hostname, what answered the scan and when the device was seen. */
 function SeenRows({ asset }: { asset: Asset }) {
+  const { t } = useI18n();
   return (
     <>
-      <dt>OS</dt>
+      <dt>{t('detail.os')}</dt>
       <dd>
-        {asset.os ?? <span className="muted">Unknown</span>}
-        {asset.os && asset.osConfidence ? <span className="muted"> · {Math.round(asset.osConfidence * 100)}% confidence</span> : null}
+        {asset.os ?? <span className="muted">{t('detail.unknown')}</span>}
+        {asset.os && asset.osConfidence ? <span className="muted"> · {t('detail.confidence', { pct: Math.round(asset.osConfidence * 100) })}</span> : null}
       </dd>
-      <dt>Hostname</dt>
-      <dd>{asset.hostname ? <Copyable value={asset.hostname} label="hostname" mono /> : <span className="muted">Not found</span>}</dd>
-      <dt>Answered by</dt>
+      <dt>{t('detail.hostname')}</dt>
+      <dd>{asset.hostname ? <Copyable value={asset.hostname} label="hostname" mono /> : <span className="muted">{t('detail.notFound')}</span>}</dd>
+      {asset.location && (
+        <>
+          <dt>{t('detail.location')}</dt>
+          <dd>{asset.location}</dd>
+        </>
+      )}
+      {asset.notes && (
+        <>
+          <dt>{t('detail.notes')}</dt>
+          <dd>{asset.notes}</dd>
+        </>
+      )}
+      <dt>{t('detail.answeredBy')}</dt>
       <dd>
         {asset.aliveVia.map((v) => ({ tcp: 'TCP', icmp: 'ping', arp: 'ARP' })[v]).join(', ') || '—'}
         {asset.rttMs !== undefined ? ` · ${asset.rttMs} ms` : ''}
         {asset.ttl !== undefined ? ` · TTL ${asset.ttl}` : ''}
       </dd>
-      <dt>First seen</dt>
+      <dt>{t('detail.firstSeen')}</dt>
       <dd>{new Date(asset.firstSeen).toLocaleString()}</dd>
-      <dt>Last seen</dt>
+      <dt>{t('detail.lastSeen')}</dt>
       <dd>{relativeTime(asset.lastSeen)}</dd>
     </>
   );

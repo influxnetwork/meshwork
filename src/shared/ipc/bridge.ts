@@ -9,6 +9,16 @@ import type { SnmpSettings, SnmpCredential, GearSnapshot, PortTraffic } from '..
 import type { LocalTarget, TargetParseResult, PingResult } from '../types/targets';
 import type { VendorAutoCheck, VendorDbStatus, VendorDbUpdateResult } from '../types/vendors';
 import type { AppInfo, UpdateMode, UpdateStatus } from '../types/app';
+import type { DeviceType } from '../types/device';
+import type { ImportSummary } from '../import-devices';
+
+/** Manual edits a user can save on a single inventory device. */
+export interface AssetPatch {
+  type?: DeviceType;
+  hostname?: string;
+  location?: string;
+  notes?: string;
+}
 
 /** API exposed to the renderer through the preload bridge. */
 export interface BridgeApi {
@@ -53,6 +63,10 @@ export interface BridgeApi {
     /** Removes one scan from the recent scans list; devices and networks are kept. */
     removeRun(id: string): Promise<void>;
     exportCsv(ids?: string[]): Promise<string | null>;
+    /** Opens a CSV or JSON file and merges device metadata into the inventory. */
+    importFile(networkId?: string): Promise<ImportSummary | null>;
+    /** Applies manual metadata edits (type, hostname, location, notes) to one asset. */
+    updateAsset(id: string, patch: AssetPatch): Promise<Asset>;
   };
   wifi: {
     scan(): Promise<WifiReport>;

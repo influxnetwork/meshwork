@@ -2,6 +2,19 @@
 import { getNodesBounds, type Node } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
 
+const MAX_CANVAS_SIDE = 8192;
+const MAX_CANVAS_PIXELS = 32_000_000;
+
+/**
+ * Picks a PNG pixelRatio that keeps wide topologies inside Chromium's canvas limits while staying
+ * crisp (up to 2x) on smaller maps.
+ */
+function safePixelRatio(width: number, height: number): number {
+  const bySide = MAX_CANVAS_SIDE / Math.max(1, width, height);
+  const byArea = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, width * height));
+  return Math.max(0.25, Math.min(2, bySide, byArea));
+}
+
 /**
  * Draws the whole map (not just what is on screen) as a PNG or SVG data URL. `credit` adds a small
  * line in the bottom margin.
@@ -25,10 +38,10 @@ export async function renderMap(getNodes: () => Node[], format: 'png' | 'svg', c
   const width = Math.ceil(bounds.width + pad * 2);
   const height = Math.ceil(bounds.height + pad * 2);
   const options = {
-    backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || undefined,
+    backgroundColor: '#ffffff',
     width,
     height,
-    pixelRatio: format === 'png' ? 2 : 1,
+    pixelRatio: format === 'png' ? safePixelRatio(width, height) : 1,
     style: { width: `${width}px`, height: `${height}px`, transform: `translate(${pad - bounds.x}px, ${pad - bounds.y}px) scale(1)` },
   };
   const line = credit ? document.createElement('div') : undefined;

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Play } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 /** localStorage key set once the technician confirms they scan only networks they may assess. */
 export const AUTHORISED_KEY = 'scan-authorised';
 
 /** Shown before the first scan: scanning networks without permission can be against the law. */
 export function AuthorisedDialog({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; onConfirm: () => void }) {
+  const { t } = useI18n();
   const [agreed, setAgreed] = useState(false);
   useEffect(() => {
     if (open) setAgreed(false);
@@ -17,23 +19,20 @@ export function AuthorisedDialog({ open, onOpenChange, onConfirm }: { open: bool
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className="dialog">
           <Dialog.Title asChild>
-            <h2>Scan only networks you may assess</h2>
+            <h2>{t('disc.authTitle')}</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
-            <p>
-              Meshwork sends probes to every address in the range and reads network equipment. Use it only on networks and devices you own or are authorised to assess. Scanning
-              without permission can be against the law where you are.
-            </p>
+            <p>{t('disc.authDesc')}</p>
           </Dialog.Description>
           <label className="map-check" style={{ marginTop: 12 }}>
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> I own this network or am authorised to assess it
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> {t('disc.authAgree')}
           </label>
           <div className="row">
             <Dialog.Close asChild>
-              <button className="btn">Cancel</button>
+              <button className="btn">{t('disc.cancel')}</button>
             </Dialog.Close>
             <button className="btn primary" disabled={!agreed} onClick={onConfirm}>
-              <Play className="icon" /> Start scan
+              <Play className="icon" /> {t('disc.startScan')}
             </button>
           </div>
         </Dialog.Content>

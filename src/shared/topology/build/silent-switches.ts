@@ -1,6 +1,8 @@
 /** Map builder stage: cables for the switches that announce no neighbours, from the addresses they learned. */
+import { routesBetweenNetworks } from '../../gear';
 import type { GearDevice } from '../../types';
 import { ipKey } from '../addresses';
+import { neighbourType } from '../classify';
 import type { Draft } from './draft';
 import type { GearIndex } from './gear-index';
 import type { Heard } from './neighbours';
@@ -17,12 +19,117 @@ interface Above {
 /**
  * Cables for the switches that announce no neighbours, worked out from the addresses each learned:
  * a switch is plugged into the deepest device above it, and one whose uplink is still no cable
- * reaches the gateway through it.
+ * reaches the gateway through it. Returns any additional "ip|ifIndex" → nodeId mappings for
+ * silent access points inferred from FDB tables when LLDP-MIB is unavailable.
  */
-export function joinSilentSwitches(known: Known, draft: Draft): void {
+export function joinSilentSwitches(known: Known, draft: Draft): Map<string, string> {
   const above = devicesAbove(known.devices, devicesBelow(known));
   plugIntoDeepest(known, draft, above);
+  const inferredBehind = inferSilentAps(known, draft);
   reachGatewayByUplink(known, draft);
+  return inferredBehind;
+}
+
+interface ApCandidate {
+  d: GearDevice;
+  ifIndex: number;
+  key: string;
+  count: number;
+}
+
+function countMacsOnPort(devices: GearDevice[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const d of devices) {
+    for (const f of d.fdb) {
+      if (f.ifIndex === undefined) continue;
+      const key = `${d.ip}|${f.ifIndex}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+function collectSilentApCandidates(
+  known: Known,
+  draft: Draft,
+  apSet: ReadonlySet<GearDevice>,
+  ownerOf: ReadonlyMap<string, GearDevice[]>,
+): { hasNonApGear: Set<string>; candidatesByAp: Map<GearDevice, ApCandidate[]> } {
+  const macsOnPort = countMacsOnPort(known.devices);
+  const hasNonApGear = new Set<string>();
+  const candidatesByAp = new Map<GearDevice, ApCandidate[]>();
+  for (const d of known.devices) {
+    if (!d.fdb.length) continue;
+    const up = known.uplink.get(d.ip);
+    for (const f of d.fdb) {
+      if (f.ifIndex === undefined || f.ifIndex === up) continue;
+      const key = `${d.ip}|${f.ifIndex}`;
+      if (draft.gearPorts.has(key) || known.behind.has(key)) continue;
+      for (const owner of ownerOf.get(f.mac) ?? []) {
+        if (owner === d) continue;
+        if (!apSet.has(owner)) {
+          hasNonApGear.add(key);
+          continue;
+        }
+        const list = candidatesByAp.get(owner) ?? [];
+        if (!list.some((c) => c.key === key)) {
+          list.push({ d, ifIndex: f.ifIndex, key, count: macsOnPort.get(key) ?? 0 });
+          candidatesByAp.set(owner, list);
+        }
+      }
+    }
+  }
+  return { hasNonApGear, candidatesByAp };
+}
+
+function pickUniqueApPorts(
+  candidatesByAp: ReadonlyMap<GearDevice, ApCandidate[]>,
+  hasNonApGear: ReadonlySet<string>,
+): Map<string, { ap: GearDevice; d: GearDevice; ifIndex: number }> {
+  const byPort = new Map<string, { ap: GearDevice; d: GearDevice; ifIndex: number }[]>();
+  for (const [ap, candidates] of candidatesByAp) {
+    const best = candidates
+      .filter((c) => !hasNonApGear.has(c.key))
+      .sort((p, q) => p.count - q.count || ipKey(p.d.ip) - ipKey(q.d.ip) || p.ifIndex - q.ifIndex)[0];
+    if (!best) continue;
+    byPort.set(best.key, [...(byPort.get(best.key) ?? []), { ap, d: best.d, ifIndex: best.ifIndex }]);
+  }
+  const unique = new Map<string, { ap: GearDevice; d: GearDevice; ifIndex: number }>();
+  for (const [key, list] of byPort) if (list.length === 1 && list[0]) unique.set(key, list[0]);
+  return unique;
+}
+
+/**
+ * Infers switch-port → AP links when a switch exposes FDB entries but no LLDP neighbors (e.g.
+ * switches whose SNMP agent omits LLDP-MIB). If a silent managed AP (no FDB table of its own)
+ * has its own MAC learned on a free non-uplink port — and no other switch/router sits there —
+ * the AP is hung on the port with the fewest learned addresses so its clients group under it.
+ */
+function inferSilentAps(known: Known, draft: Draft): Map<string, string> {
+  const { devices, gatewayNode, ownMacs, gearId, iface } = known;
+  const typeOfNode = new Map(draft.b.nodes.map((n) => [n.id, n.deviceType]));
+  const ownerOf = new Map<string, GearDevice[]>();
+  const apSet = new Set<GearDevice>();
+  for (const d of devices) {
+    const id = gearId.get(d.ip);
+    const kind = typeOfNode.get(id ?? '') === 'ap' ? 'ap' : neighbourType(d.sysName, d.sysDescr);
+    if (id && id !== gatewayNode && !d.fdb.length && !routesBetweenNetworks(d) && kind === 'ap') apSet.add(d);
+    for (const mac of ownMacs(d)) ownerOf.set(mac, [...(ownerOf.get(mac) ?? []), d]);
+  }
+  const inferred = new Map<string, string>();
+  if (!apSet.size) return inferred;
+  const { hasNonApGear, candidatesByAp } = collectSilentApCandidates(known, draft, apSet, ownerOf);
+  for (const [key, { ap, d, ifIndex }] of pickUniqueApPorts(candidatesByAp, hasNonApGear)) {
+    const swId = gearId.get(d.ip) as string;
+    const apId = gearId.get(ap.ip) as string;
+    const port = iface(d, ifIndex);
+    const c = draft.cabling.cable(swId, apId, port);
+    draft.cabling.setEnd(c, swId, { iface: port, ip: d.ip });
+    draft.cabling.setEnd(c, apId, { ip: ap.ip });
+    draft.gearPorts.add(key);
+    inferred.set(key, apId);
+  }
+  return inferred;
 }
 
 /**

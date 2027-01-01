@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { Asset, DeviceType, Severity } from '@shared/types';
 import { AccessPointIcon, FirewallIcon, RouterIcon, RoutingSwitchIcon, SegmentIcon, SwitchIcon } from './icons';
+import { t, useI18n, type TranslationKey } from './i18n';
 import { useStore } from './store';
 
 type Icon = ComponentType<LucideProps> | ComponentType<SVGProps<SVGSVGElement>>;
@@ -50,7 +51,7 @@ const DEVICE: Record<DeviceType, { icon: Icon; tile: string; label: string }> = 
 };
 
 export function typeLabel(type: DeviceType): string {
-  return DEVICE[type].label;
+  return t(`type.${type}` as TranslationKey);
 }
 
 /**
@@ -102,11 +103,12 @@ const SEV: Record<Severity, { icon: Icon; label: string }> = {
 };
 
 export function SeverityBadge({ severity, children }: { severity: Severity; children?: ReactNode }) {
-  const { icon: I, label } = SEV[severity];
+  const { t: tr } = useI18n();
+  const { icon: I } = SEV[severity];
   return (
     <span className={`sev ${severity}`}>
       <I className="icon" />
-      {children ?? label}
+      {children ?? tr(`sev.${severity}` as TranslationKey)}
     </span>
   );
 }

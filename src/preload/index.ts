@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { BridgeApi } from '@shared/ipc/bridge';
+import type { BridgeApi, AssetPatch } from '@shared/ipc/bridge';
 import type { ScanEvent, ScanSettings, UpdateStatus } from '@shared/types';
 import type { TraceEvent } from '@shared/diagnose';
 import type { SwitchPortEvent } from '@shared/switch-port';
@@ -49,6 +49,8 @@ const api: BridgeApi = {
     removeNetwork: (id: string) => ipcRenderer.invoke(CHANNEL.inventory.removeNetwork, id),
     removeRun: (id: string) => ipcRenderer.invoke(CHANNEL.inventory.removeRun, id),
     exportCsv: (ids?: string[]) => ipcRenderer.invoke(CHANNEL.inventory.exportCsv, ids),
+    importFile: (networkId?: string) => ipcRenderer.invoke(CHANNEL.inventory.importFile, networkId),
+    updateAsset: (id: string, patch: AssetPatch) => ipcRenderer.invoke(CHANNEL.inventory.updateAsset, id, patch),
   },
   wifi: {
     scan: () => ipcRenderer.invoke(CHANNEL.wifi.scan),

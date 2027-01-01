@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyRound, Pencil, Trash2 } from 'lucide-react';
 import type { SnmpCredential } from '@shared/types';
 import { cleanError, useStore } from '../store';
+import { t, useI18n } from '../i18n';
 import { protectionNote } from '../map/notes';
 
 /** How many networks a credential was chosen for, in words. */
 function usedBy(c: SnmpCredential): string {
-  const chosen = c.networks === 0 ? 'Not chosen for any network' : c.networks === 1 ? 'Chosen for 1 network' : `Chosen for ${c.networks} networks`;
-  return c.tryEverywhere ? `${chosen} · tried on every network` : chosen;
+  const chosen = c.networks === 0 ? t('snmp.none') : c.networks === 1 ? t('snmp.one') : t('snmp.many', { count: c.networks });
+  return c.tryEverywhere ? `${chosen} · ${t('snmp.everywhere')}` : chosen;
 }
 
 interface RowProps {
@@ -19,6 +20,7 @@ interface RowProps {
 
 /** One credential: its name, where it is used, the switch that tries it on every network, and its removal. */
 function CredentialRow({ credential: c, apply }: RowProps) {
+  const { t: tr } = useI18n();
   const [name, setName] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   // Leaving the field and pressing Enter both end the renaming: only the first one stores the name.
@@ -56,28 +58,28 @@ function CredentialRow({ credential: c, apply }: RowProps) {
           </form>
         )}
         <p>{usedBy(c)}</p>
-        {c.locked && <p className="cred-locked">Cannot be read on this computer: remove it and save it again.</p>}
+        {c.locked && <p className="cred-locked">{tr('snmp.locked')}</p>}
       </div>
       <div className="cred-actions">
         <label className="cred-switch">
-          <span>Try on every network</span>
+          <span>{tr('snmp.tryEverywhere')}</span>
           <input
             type="checkbox"
             className="switch"
             checked={c.tryEverywhere}
             onChange={(e) => void apply(window.api.credentials.setTryEverywhere(c.id, e.target.checked))}
-            aria-label={`Try ${c.label} on every network`}
+            aria-label={`${tr('snmp.tryEverywhere')}: ${c.label}`}
           />
         </label>
-        <button className="icon-btn" onClick={() => setName(c.label)} aria-label={`Rename ${c.label}`} title="Rename">
+        <button className="icon-btn" onClick={() => setName(c.label)} aria-label={`${tr('snmp.rename')} ${c.label}`} title={tr('snmp.rename')}>
           <Pencil className="icon" />
         </button>
         {confirming ? (
           <button className="btn sm danger" onClick={() => void apply(window.api.credentials.remove(c.id))} onBlur={() => setConfirming(false)} autoFocus>
-            Remove
+            {tr('snmp.remove')}
           </button>
         ) : (
-          <button className="icon-btn" onClick={() => setConfirming(true)} aria-label={`Remove ${c.label}`} title="Remove">
+          <button className="icon-btn" onClick={() => setConfirming(true)} aria-label={`${tr('snmp.remove')} ${c.label}`} title={tr('snmp.remove')}>
             <Trash2 className="icon" />
           </button>
         )}
@@ -114,13 +116,13 @@ function AddCredential({ onAdded }: { onAdded: () => Promise<void> }) {
       }}
     >
       <label className="input">
-        <input value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} placeholder="Name: the customer or the site" aria-label="Credential name" autoComplete="off" />
+        <input value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} placeholder={t('snmp.namePlaceholder')} aria-label={t('snmp.namePlaceholder')} autoComplete="off" />
       </label>
       <label className="input">
-        <input type="password" value={community} onChange={(e) => setCommunity(e.target.value)} placeholder="Read-only community" aria-label="SNMP community string" autoComplete="off" />
+        <input type="password" value={community} onChange={(e) => setCommunity(e.target.value)} placeholder={t('snmp.communityPlaceholder')} aria-label={t('snmp.communityPlaceholder')} autoComplete="off" />
       </label>
       <button type="submit" className="btn sm primary" disabled={busy || !label.trim() || !community.trim()}>
-        Add
+        {t('snmp.add')}
       </button>
     </form>
   );
@@ -155,7 +157,7 @@ export function SnmpCredentialSettings() {
   return (
     <section className="settings-section" aria-labelledby="settings-snmp">
       <h3 id="settings-snmp">
-        <KeyRound className="icon muted" /> SNMP credentials
+        <KeyRound className="icon muted" /> {t('snmp.heading')}
       </h3>
       <p className="cred-intro">
         The read-only SNMP v2c communities of the networks you work on, each under a name. On the Map, a network offers them by name, and each device is

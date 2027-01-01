@@ -283,9 +283,9 @@ function PrintChoices({ opts, updateOpts, mapOn }: { opts: SavedOptions; updateO
       <div className="rp-opt">
         <span>Paper</span>
         <span className="seg" role="group" aria-label="Paper size">
-          {(['letter', 'a4'] as const).map((v) => (
+          {(['letter', 'a4', 'a3'] as const).map((v) => (
             <button key={v} aria-pressed={opts.paper === v} onClick={() => updateOpts({ paper: v })}>
-              {v === 'a4' ? 'A4' : 'Letter'}
+              {v === 'a3' ? 'A3' : v === 'a4' ? 'A4' : 'Letter'}
             </button>
           ))}
         </span>
@@ -379,6 +379,9 @@ export function ReportDialog({
     try {
       localStorage.setItem(summaryKey(network.id), summary);
       const map = sections.includes('map') ? await captureMap(opts.mapView) : undefined;
+      if (sections.includes('map') && (!map?.dataUrl || !map.dataUrl.startsWith('data:image/png;base64,'))) {
+        toast('error', 'Could not render the network map image for the PDF. Try "Network gear" view.');
+      }
       const devices = reportDevices(members);
       const data: ReportData = {
         title: title.trim() || network.name,

@@ -7,6 +7,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { ChevronRight, Globe, Layers, Pencil, Router, Search, Trash2 } from 'lucide-react';
 import type { Asset, Network } from '@shared/types';
 import { useStore } from './store';
+import { useI18n } from './i18n';
 import { relativeTime } from './ui';
 
 /** Card geometry used to work out how many network cards fit on one row (see .net-card in app.css). */
@@ -57,6 +58,7 @@ function NetworkCard({
   onSelect: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useI18n();
   const rename = useStore((s) => s.renameNetwork);
   // A network cannot be deleted while a scan is saving devices to it.
   const scanning = useStore((s) => s.scan.running && s.scan.networkId === network.id);
@@ -107,16 +109,16 @@ function NetworkCard({
           network.gatewayIp && <div className="net-cidr">router {network.gatewayIp}</div>
         )}
         <div className="net-meta">
-          <span>{counts.devices} devices</span>
-          {counts.risks > 0 && <span className="net-risk">{counts.risks} at risk</span>}
+          <span>{t('inv.devicesCount', { count: counts.devices })}</span>
+          {counts.risks > 0 && <span className="net-risk">{t('net.atRisk', { count: counts.risks })}</span>}
           <span className="muted">{relativeTime(network.lastScanAt)}</span>
         </div>
       </div>
       <div className="net-actions">
         <button
           className="icon-btn"
-          aria-label={`Rename ${network.name}`}
-          title="Rename"
+          aria-label={`${t('net.rename')} ${network.name}`}
+          title={t('net.rename')}
           onClick={() => {
             setDraft(network.name);
             setEditing(true);
@@ -126,8 +128,8 @@ function NetworkCard({
         </button>
         <button
           className="icon-btn danger"
-          aria-label={`Delete ${network.name}`}
-          title={scanning ? 'A scan is running on this network. Stop it or wait for it to finish to delete the network.' : 'Delete network'}
+          aria-label={`${t('net.delete')} ${network.name}`}
+          title={scanning ? t('net.deleteBusy') : t('net.delete')}
           disabled={scanning}
           onClick={onDelete}
         >
@@ -140,22 +142,23 @@ function NetworkCard({
 
 /** The card that stands for every network together. */
 function AllNetworksCard({ networks, assets, selected, onSelect }: { networks: number; assets: Asset[]; selected: boolean; onSelect: () => void }) {
+  const { t } = useI18n();
   const total = assets.length;
   const atRisk = assets.filter((a) => a.risks.length).length;
   return (
     <div className="net-card all" role="listitem" aria-current={selected || undefined}>
-      <button className="net-hit" onClick={onSelect} aria-label="Show all networks" />
+      <button className="net-hit" onClick={onSelect} aria-label={t('net.all')} />
       <div className="net-icon" style={{ background: 'var(--accent)' }}>
         <Layers className="icon" />
       </div>
       <div className="net-body">
-        <div className="net-name">All networks</div>
+        <div className="net-name">{t('net.all')}</div>
         <div className="net-cidr">
-          {networks} {networks === 1 ? 'network' : 'networks'}
+          {networks === 1 ? t('inv.networkSingle') : t('inv.networksCount', { count: networks })}
         </div>
         <div className="net-meta">
-          <span>{total} devices</span>
-          {atRisk > 0 && <span className="net-risk">{atRisk} at risk</span>}
+          <span>{t('inv.devicesCount', { count: total })}</span>
+          {atRisk > 0 && <span className="net-risk">{t('net.atRisk', { count: atRisk })}</span>}
         </div>
       </div>
     </div>
@@ -164,6 +167,7 @@ function AllNetworksCard({ networks, assets, selected, onSelect }: { networks: n
 
 /** The list of every network, with a search box, for the networks that have no card. Choosing one closes it. */
 function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (open: boolean) => void; counts: Map<string, Counts> }) {
+  const { t } = useI18n();
   const networks = useStore((s) => s.networks);
   const filter = useStore((s) => s.networkFilter);
   const setFilter = useStore((s) => s.setNetworkFilter);
@@ -182,11 +186,11 @@ function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (ope
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className="dialog net-picker">
           <Dialog.Title asChild>
-            <h2 style={{ margin: '0 0 4px' }}>All networks</h2>
+            <h2 style={{ margin: '0 0 4px' }}>{t('net.all')}</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
             <p className="muted" style={{ margin: '0 0 12px' }}>
-              {networks.length} networks, most recently scanned first.
+              {t('net.allCount', { count: networks.length })}
             </p>
           </Dialog.Description>
           <label className="input">
@@ -194,8 +198,8 @@ function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (ope
             <input
               autoFocus
               value={moreQuery}
-              placeholder="Search by name, subnet or router IP"
-              aria-label="Search networks"
+              placeholder={t('net.searchPlaceholder')}
+              aria-label={t('net.searchLabel')}
               onChange={(e) => setMoreQuery(e.target.value)}
             />
           </label>
@@ -225,8 +229,8 @@ function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (ope
                     </span>
                     <span className="net-list-side">
                       <span>
-                        {c.devices} devices
-                        {c.risks > 0 && <span className="net-risk"> · {c.risks} at risk</span>}
+                        {t('inv.devicesCount', { count: c.devices })}
+                        {c.risks > 0 && <span className="net-risk"> · {t('net.atRisk', { count: c.risks })}</span>}
                       </span>
                       <span className="muted">{relativeTime(n.lastScanAt)}</span>
                     </span>
@@ -234,7 +238,7 @@ function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (ope
                 </li>
               );
             })}
-            {matches.length === 0 && <li className="muted net-list-empty">No network matches “{moreQuery}”.</li>}
+            {matches.length === 0 && <li className="muted net-list-empty">{t('net.emptyMatch', { query: moreQuery })}</li>}
           </ul>
         </Dialog.Content>
       </Dialog.Portal>
@@ -244,6 +248,7 @@ function NetworkPicker({ open, setOpen, counts }: { open: boolean; setOpen: (ope
 
 /** Asks before a network is deleted with its devices and its history. `pending` is the network asked about, if any. */
 function DeleteNetworkDialog({ pending, devices, onClose }: { pending?: Network; devices: number; onClose: () => void }) {
+  const { t } = useI18n();
   const removeNetwork = useStore((s) => s.removeNetwork);
   return (
     <Dialog.Root open={!!pending} onOpenChange={(o) => !o && onClose()}>
@@ -251,17 +256,14 @@ function DeleteNetworkDialog({ pending, devices, onClose }: { pending?: Network;
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className="dialog">
           <Dialog.Title asChild>
-            <h2 style={{ margin: '0 0 8px' }}>Delete {pending?.name}?</h2>
+            <h2 style={{ margin: '0 0 8px' }}>{t('net.deleteTitle', { name: pending?.name ?? '' })}</h2>
           </Dialog.Title>
           <Dialog.Description asChild>
-            <p>
-              This removes the network, its {devices} devices and its scan
-              history from this computer. Scanning it again adds it back.
-            </p>
+            <p>{t('net.deleteDesc', { count: devices })}</p>
           </Dialog.Description>
           <div className="row">
             <Dialog.Close asChild>
-              <button className="btn">Cancel</button>
+              <button className="btn">{t('common.cancel')}</button>
             </Dialog.Close>
             <button
               className="btn danger"
@@ -270,7 +272,7 @@ function DeleteNetworkDialog({ pending, devices, onClose }: { pending?: Network;
                 onClose();
               }}
             >
-              <Trash2 className="icon" /> Delete network
+              <Trash2 className="icon" /> {t('net.delete')}
             </button>
           </div>
         </Dialog.Content>

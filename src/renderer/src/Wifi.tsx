@@ -7,6 +7,7 @@ import { WifiOff } from 'lucide-react';
 import type { WifiBand, WifiReport } from '@shared/types';
 import { advise, type Advice } from '@shared/wifi/channels';
 import { cleanError, useStore } from './store';
+import { t, useI18n } from './i18n';
 import { EmptyState } from './ui';
 import type { SeenNetwork, SignalSample } from './wifi-model';
 import { ChartsDock } from './wifi/ChartsDock';
@@ -27,8 +28,8 @@ function useLocationAccess(scan: () => Promise<void>) {
     setAsking(true);
     try {
       const state = await window.api.wifi.authorize();
-      if (state === 'authorized') toast('success', 'Location access allowed. Network names appear on the next scan.');
-      else if (state === 'denied') toast('error', 'Location access is off for Meshwork Wi-Fi. Turn it on in System Settings.');
+      if (state === 'authorized') toast('success', t('wifi.locAllowed'));
+      else if (state === 'denied') toast('error', t('wifi.locDenied'));
       await scan();
     } catch (err) {
       toast('error', cleanError(err));
@@ -43,19 +44,20 @@ function useLocationAccess(scan: () => Promise<void>) {
 const locationNeeded = (report: WifiReport): boolean => report.location === 'not-determined' || report.location === 'denied' || report.location === 'restricted';
 
 /** How a network with no name is called: hidden when names can be read, else a name the system keeps back. */
-const hiddenNameOf = (report?: WifiReport) => (report?.location === 'authorized' || report?.location === 'not-required' ? 'Hidden network' : 'Name hidden');
+const hiddenNameOf = (report?: WifiReport) => (report?.location === 'authorized' || report?.location === 'not-required' ? t('wifi.hidden') : t('wifi.nameHidden'));
 
 /** The signal tab follows the selected access point, or the connection when none is selected. `fallback` names the one with no name of its own. */
 function signalShown(opened: SeenNetwork | undefined, history: SignalSample[], fallback?: string) {
   if (opened) return { signalPoints: opened.samples, signalTitle: opened.ssid ?? fallback ?? '' };
-  return { signalPoints: history, signalTitle: fallback ?? 'Your connection' };
+  return { signalPoints: history, signalTitle: fallback ?? t('wifi.yourConnection') };
 }
 
 /** Shown in place of the page when the first scan fails. */
 function Unavailable({ error }: { error: string }) {
+  const { t: tr } = useI18n();
   return (
     <div className="page">
-      <EmptyState icon={WifiOff} title="Wi-Fi survey is not available">
+      <EmptyState icon={WifiOff} title={tr('wifi.unavailable')}>
         {error}
       </EmptyState>
     </div>
@@ -64,10 +66,11 @@ function Unavailable({ error }: { error: string }) {
 
 /** Shown under the heading while Wi-Fi is off. */
 function TurnedOff() {
+  const { t: tr } = useI18n();
   return (
     <div className="panel">
-      <EmptyState icon={WifiOff} title="Wi-Fi is turned off">
-        Turn on Wi-Fi to see nearby networks. You do not need to join one.
+      <EmptyState icon={WifiOff} title={tr('wifi.turnedOff')}>
+        {tr('wifi.turnedOffDesc')}
       </EmptyState>
     </div>
   );

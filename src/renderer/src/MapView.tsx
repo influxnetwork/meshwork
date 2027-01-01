@@ -19,6 +19,7 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { useStore } from './store';
+import { useI18n } from './i18n';
 import { EmptyState } from './ui';
 import { ReportDialog } from './ReportDialog';
 import type { DeviceData } from './map/types';
@@ -54,19 +55,20 @@ const EDGE_TYPES = { link: LinkEdge };
 
 /** Shown in place of the map while no network has been scanned. */
 function NoNetwork() {
+  const { t } = useI18n();
   const setView = useStore((s) => s.setView);
   return (
     <div className="page">
       <EmptyState
         icon={Waypoints}
-        title="No network to draw yet"
+        title={t('map.noNetworkTitle')}
         action={
           <button className="btn primary" onClick={() => setView('discover')}>
-            Go to Discover
+            {t('map.goDiscover')}
           </button>
         }
       >
-        Scan a network and its devices are drawn here as a map.
+        {t('map.noNetworkDesc')}
       </EmptyState>
     </div>
   );
